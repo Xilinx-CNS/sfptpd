@@ -164,9 +164,11 @@ bool sfptpd_stats_convergence_update(struct sfptpd_stats_convergence *conv,
 {
 	assert(conv != NULL);
 	
-	/* Is the new sample outside the convergence criteria? */
-	if ((offset_ns < -conv->max_offset) || 
-	    (offset_ns > conv->max_offset)) {
+	/* Is the new sample outside the convergence criteria?
+	 * "Double negative" test is so that NaNs get treated as out of
+	 * bounds, as comparisons with NaN always go to 'false'. */
+	if (!(offset_ns >= -conv->max_offset &&
+	      offset_ns <= conv->max_offset)) {
 		sfptpd_stats_convergence_reset(conv);
 		return false;
 	}

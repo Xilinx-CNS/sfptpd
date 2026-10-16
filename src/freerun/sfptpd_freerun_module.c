@@ -460,6 +460,7 @@ static void freerun_on_get_status(freerun_module_t *fr,
 	status->alarms = 0;
 	status->clock = instance->clock;
 	sfptpd_time_zero(&status->offset_from_master);
+	status->offset_valid = false;
 	status->user_priority = instance->config->priority;
 	status->master.clock_id = SFPTPD_CLOCK_ID_UNINITIALISED;
 	status->master.remote_clock = false;

@@ -209,7 +209,7 @@ servo_reset_filters(ptp_servo_t *servo)
 	sfptpd_fir_filter_reset(&servo->fir_filter);
 	sfptpd_pid_filter_reset(&servo->pid_filter);
 
-	servo->offset_from_master = 0.0;
+	servo->offset_from_master = NAN;
 	servo->mean_path_delay = 0.0;
 
 	sfptpd_smallest_filter_reset(servo->smallest_filt);
@@ -629,6 +629,11 @@ void servo_update_clock(ptp_servo_t *servo)
 
 	DBGV("==> updateClock\n");
 
+	if (!isfinite(servo->offset_from_master)) {
+		DBGV("updateClock: invalid offset %Lf supplied, ignoring\n", servo->offset_from_master);
+		return;
+	}
+
 	stats.ofm_ns = servo->offset_from_master;
 	stats.owd_ns = servo->mean_path_delay;
 	stats.sync_time = servo_get_time_of_last_offset(servo);
@@ -670,7 +675,8 @@ void servo_update_clock(ptp_servo_t *servo)
                       servo->clock_ctrl == SFPTPD_CLOCK_CTRL_STEP_ON_FIRST_LOCK) && !servo->clock_first_updated) || 
 		    ((servo->clock_ctrl == SFPTPD_CLOCK_CTRL_STEP_FORWARD) && (servo->offset_from_master < 0))) {
 			struct sfptpd_timespec step;
-			sfptpd_time_float_ns_to_timespec(servo->offset_from_master, &step);
+			bool valid;
+			sfptpd_offset_to_timespec(servo->offset_from_master, &step, &valid);
 			servo_step_clock(servo, &step);
 
 		} else if (servo->clock_ctrl != SFPTPD_CLOCK_CTRL_NO_ADJUST) {

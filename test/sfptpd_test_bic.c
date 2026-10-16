@@ -37,7 +37,7 @@ struct sync_instance_record  single_slave [] =
 			0,
 			0,
 			NULL,
-			{ 0, 0 },
+			{ 0, 0 }, false,
 			64,
 			{
 				{},
@@ -68,7 +68,7 @@ struct sync_instance_record  single_alarmed [] =
 			SYNC_MODULE_ALARM_NO_FOLLOW_UPS,
 			0,
 			NULL,
-			{ 0, 0 },
+			{ 0, 0 }, false,
 			64,
 			{
 				{},
@@ -99,7 +99,7 @@ struct sync_instance_record  single_non_slave [] =
 			0,
 			0,
 			NULL,
-			{ 0, 0 },
+			{ 0, 0 }, false,
 			64,
 			{
 				{},
@@ -129,7 +129,7 @@ struct sync_instance_record  two [] =
 			0,
 			0,
 			NULL,
-			{ 0, 0 },
+			{ 0, 0 }, false,
 			64,
 			{
 				{},
@@ -154,7 +154,7 @@ struct sync_instance_record  two [] =
 			0,
 			0,
 			NULL,
-			{ 0, 0 },
+			{ 0, 0 }, false,
 			32,
 			{
 				{},
@@ -184,7 +184,7 @@ struct sync_instance_record  two_alarmed [] =
 			0,
 			0,
 			NULL,
-			{ 0, 0 },
+			{ 0, 0 }, false,
 			64,
 			{
 				{},
@@ -209,7 +209,7 @@ struct sync_instance_record  two_alarmed [] =
 			SYNC_MODULE_ALARM_NO_FOLLOW_UPS,
 			0,
 			NULL,
-			{ 0, 0 },
+			{ 0, 0 }, false,
 			32,
 			{
 				{},
@@ -240,7 +240,7 @@ struct sync_instance_record  two_all_alarmed [] =
 			SYNC_MODULE_ALARM_NO_FOLLOW_UPS,
 			0,
 			NULL,
-			{ 0, 0 },
+			{ 0, 0 }, false,
 			64,
 			{
 				{},
@@ -265,7 +265,7 @@ struct sync_instance_record  two_all_alarmed [] =
 			SYNC_MODULE_ALARM_NO_FOLLOW_UPS,
 			0,
 			NULL,
-			{ 0, 0 },
+			{ 0, 0 }, false,
 			32,
 			{
 				{},
@@ -296,7 +296,7 @@ struct sync_instance_record  two_stepped [] =
 			0,
 			0,
 			NULL,
-			{ 0, 0 },
+			{ 0, 0 }, false,
 			64,
 			{
 				{},
@@ -321,7 +321,7 @@ struct sync_instance_record  two_stepped [] =
 			0,
 			0,
 			NULL,
-			{ 0, 0 },
+			{ 0, 0 }, false,
 			64,
 			{
 				{},
@@ -351,7 +351,7 @@ struct sync_instance_record two_slave_and_non_slave[] =
 			0,
 			0,
 			NULL,
-			{ 0, 0 },
+			{ 0, 0 }, false,
 			64,
 			{
 				{},
@@ -376,7 +376,7 @@ struct sync_instance_record two_slave_and_non_slave[] =
 			0,
 			0,
 			NULL,
-			{ 0, 0 },
+			{ 0, 0 }, false,
 			64,
 			{
 				{},
@@ -406,7 +406,7 @@ struct sync_instance_record two_non_slave_diff[] =
 			0,
 			0,
 			NULL,
-			{ 0, 0 },
+			{ 0, 0 }, false,
 			64,
 			{
 				{},
@@ -431,7 +431,7 @@ struct sync_instance_record two_non_slave_diff[] =
 			0,
 			0,
 			NULL,
-			{ 0, 0 },
+			{ 0, 0 }, false,
 			64,
 			{
 				{},
@@ -461,7 +461,7 @@ struct sync_instance_record two_non_slave_same[] =
 			0,
 			0,
 			NULL,
-			{ 0, 0 },
+			{ 0, 0 }, false,
 			64,
 			{
 				{},
@@ -486,7 +486,7 @@ struct sync_instance_record two_non_slave_same[] =
 			0,
 			0,
 			NULL,
-			{ 0, 0 },
+			{ 0, 0 }, false,
 			64,
 			{
 				{},
@@ -516,7 +516,7 @@ struct sync_instance_record  ptp_ntp [] =
 			0,
 			0,
 			NULL,
-			{ 0, 0 },
+			{ 0, 0 }, false,
 			64,
 			{
 				{},
@@ -541,7 +541,7 @@ struct sync_instance_record  ptp_ntp [] =
 			0,
 			0,
 			NULL,
-			{ 0, 0 },
+			{ 0, 0 }, false,
 			64,
 			{
 				{},

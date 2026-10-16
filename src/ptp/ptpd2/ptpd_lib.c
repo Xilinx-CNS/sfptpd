@@ -292,6 +292,7 @@ int ptpd_create_port(struct ptpd_port_config *config, struct ptpd_intf_context *
 
 	new->physIface = config->physIface;
 	new->interface = ifcontext;
+	new->discriminator_offset = NAN;
 	rtOpts = &new->rtOpts;
 
 	/* Insert into linked list */
@@ -745,7 +746,7 @@ int ptpd_get_snapshot(struct ptpd_port_context *ptpd, struct ptpd_port_snapshot 
 			= ((ptpd->syncXparent || ptpd->followXparent) ||
 			   (ptpd->delayRespXparent || ptpd->pDelayRespFollowXparent));
 	} else {
-		snapshot->current.offset_from_master = 0.0;
+		snapshot->current.offset_from_master = NAN;
 		snapshot->current.one_way_delay = 0.0;
 		sfptpd_time_zero(&snapshot->current.last_offset_time);
 		snapshot->current.transparent_clock = false;

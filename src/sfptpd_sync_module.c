@@ -418,7 +418,7 @@ void sfptpd_sync_module_update_gm_info(struct sfptpd_thread *sync_module,
 
 int sfptpd_sync_module_step_clock(struct sfptpd_thread *sync_module,
 				  struct sfptpd_sync_instance *sync_instance,
-				  struct sfptpd_timespec *offset)
+				  const struct sfptpd_timespec *offset)
 {
 	sfptpd_sync_module_msg_t msg;
 	int rc;

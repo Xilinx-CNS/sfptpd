@@ -1934,20 +1934,28 @@ static void on_step_clocks(struct sfptpd_engine *engine)
 
 	handle = sync_instance->info.handle;
 
-	/* Get the current offset from the sync module (if it is a freerun
-	 * module or in a master mode or unknown this will return 0. Step
-	 * the sync module by this amount and then each of the slave servos
-	 * by the combined sync module offset and slave servo offset */
+	/* Get the current offset from the sync module. If it is a freerun
+	 * module or in a master mode or unknown this will return 0 or be
+	 * marked as in valid, in which case it is treated as zero to perform
+	 * only local synchronisation. Step the sync module by this amount
+	 * and then each of the slave servos by the combined sync module
+	 * offset and slave servo offset */
 	rc = sfptpd_sync_module_get_status(sync_instance->info.module, handle, &status);
 	if (rc == 0) {
-		sfptpd_sync_module_step_clock(sync_instance->info.module,
-					      handle,
-					      &status.offset_from_master);
+		const struct sfptpd_timespec *remote_offset = &SFPTPD_NULL_TIME;
+
+		if (status.offset_valid) {
+			remote_offset = &status.offset_from_master;
+			sfptpd_sync_module_step_clock(sync_instance->info.module,
+						      handle, remote_offset);
+		}
 
 		/* For each of the servos, get the servo offset and add it to
 		 * the sync module offset. Then step the servo by this amount */
 		for (i = 0; i < engine->active_servos; i++) {
 			struct sfptpd_servo_stats stats = sfptpd_servo_get_stats(engine->servos[i]);
+			bool valid;
+
 			if (SYNC_MODULE_ALARM_TEST(stats.alarms, CLOCK_NEAR_EPOCH)) {
 				WARNING("%s slave clock %s not stepped because master clock %s is near epoch.\n",
 					stats.servo_name, sfptpd_clock_get_long_name(stats.clock_slave),
@@ -1956,12 +1964,13 @@ static void on_step_clocks(struct sfptpd_engine *engine)
 			}
 
 			sfptpd_servo_get_offset_from_master(engine->servos[i],
-							    &servo_offset);
+							    &servo_offset, &valid);
+			if (valid) {
+				sfptpd_time_add(&servo_offset, &servo_offset,
+						remote_offset);
 
-			sfptpd_time_add(&servo_offset, &servo_offset,
-					&status.offset_from_master);
-
-			(void)sfptpd_servo_step_clock(engine->servos[i], &servo_offset);
+				(void)sfptpd_servo_step_clock(engine->servos[i], &servo_offset);
+			}
 		}
 
 		/* We also need to tell NTP sync modules that the clock has
@@ -2899,11 +2908,6 @@ void sfptpd_engine_link_table_release(struct sfptpd_engine *engine, const struct
 			      ENGINE_MSG_LINK_TABLE_RELEASE, false);
 }
 
-static bool offset_valid(const struct sfptpd_timespec *offset_from_master)
-{
-	return !(sfptpd_time_is_zero(offset_from_master));
-}
-
 /*
 	For discriminator option:
 		Return clustering_score_without_discriminator if discriminator 
@@ -2923,6 +2927,8 @@ int sfptpd_engine_calculate_clustering_score(struct sfptpd_clustering_evaluator 
 	int default_score;
 	struct sfptpd_timespec instance_ofm;
 	struct sfptpd_timespec discriminator_ofm;
+	bool instance_valid;
+	bool discriminator_valid = false;
 
 	assert(evaluator);
 	assert(evaluator->private);
@@ -2939,18 +2945,22 @@ int sfptpd_engine_calculate_clustering_score(struct sfptpd_clustering_evaluator 
 	default_score = engine->general_config->clustering_score_without_discriminator;
 	discriminator = &engine->clustering_discriminator->latest_clustering_input;
 
-	sfptpd_time_float_ns_to_timespec(discriminator->offset_from_master,
-					 &discriminator_ofm);
-	if (!discriminator->offset_valid) {
+	if (discriminator->clock != NULL) {
+		sfptpd_offset_to_timespec(discriminator->offset_from_master,
+					  &discriminator_ofm,
+					  &discriminator_valid);
+	}
+
+	if (!discriminator_valid) {
 		TRACE_L5("clustering: offset invalid for clustering determinant %s: using default clustering score %d\n",
 		         engine->clustering_discriminator->info.name,
 			 default_score);
 		return default_score;
 	}
 
-	sfptpd_time_float_ns_to_timespec(offset_from_master,
-					 &instance_ofm);
-	if ( !offset_valid(&instance_ofm)) {
+	sfptpd_offset_to_timespec(offset_from_master,
+				  &instance_ofm, &instance_valid);
+	if (!instance_valid) {
 		TRACE_L6("clustering: offset invalid for clustering candidate %s: using default clustering score %d\n",
 			 evaluator->instance_name,
 			 default_score);
@@ -3118,8 +3128,7 @@ void sfptpd_engine_log_rotate(struct sfptpd_engine *engine)
 void sfptpd_engine_clustering_input(struct sfptpd_engine *engine,
 				    const char *instance_name,
 				    struct sfptpd_clock *lrc,
-				    sfptpd_time_t offset_from_master,
-				    bool offset_valid)
+				    sfptpd_time_t offset_from_master)
 {
 	engine_msg_t *msg;
 
@@ -3134,7 +3143,6 @@ void sfptpd_engine_clustering_input(struct sfptpd_engine *engine,
 	msg->u.clustering_input.clock = lrc;
 	msg->u.clustering_input.instance_name = instance_name;
 	msg->u.clustering_input.offset_from_master = offset_from_master;
-	msg->u.clustering_input.offset_valid = offset_valid;
 
 	(void)SFPTPD_MSG_SEND(msg, engine->thread,
 			      ENGINE_MSG_CLUSTERING_INPUT, false);

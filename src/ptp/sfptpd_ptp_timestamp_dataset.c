@@ -113,7 +113,7 @@ void sfptpd_ptp_tsd_init(sfptpd_ptp_tsd_t *tsd)
 	tsd->complete = false;
 	sfptpd_time_zero(&tsd->time_monotonic);
 	tsd->path_delay = 0.0;
-	tsd->offset_from_master = 0.0;
+	tsd->offset_from_master = NAN;
 }
 
 void sfptpd_ptp_tsd_clear_m2s(sfptpd_ptp_tsd_t *tsd)

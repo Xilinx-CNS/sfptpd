@@ -617,7 +617,7 @@ void ntp_parse_state(struct ntp_state *state, int rc, bool offset_unsafe)
 	} else {
 		state->state = candidates?
 			SYNC_MODULE_STATE_SELECTION: SYNC_MODULE_STATE_LISTENING;
-		state->offset_from_master = 0.0;
+		state->offset_from_master = NAN;
 		state->root_dispersion = INFINITY;
 		state->stratum = 0;
 	}
@@ -658,8 +658,9 @@ static void ntp_send_instance_status(ntp_module_t *ntp, struct ntp_state *new_st
 	status.clock = sfptpd_clock_get_system_clock();
 	status.user_priority = ntp->config->priority;
 
-	sfptpd_time_float_ns_to_timespec(new_state->offset_from_master,
-					 &status.offset_from_master);
+	sfptpd_offset_to_timespec(new_state->offset_from_master,
+				  &status.offset_from_master,
+				  &status.offset_valid);
 	status.local_accuracy = SFPTPD_ACCURACY_NTP;
 
 	status.master.clock_id = SFPTPD_CLOCK_ID_UNINITIALISED;
@@ -971,7 +972,7 @@ static void ntp_handle_state_change(ntp_module_t *ntp, struct ntp_state *new_sta
 	if ((new_state->state != ntp->state.state) ||
 	    (new_state->alarms != ntp->state.alarms) ||
 	    (new_state->constraints != ntp->state.constraints) ||
-	    (new_state->offset_from_master != ntp->state.offset_from_master) ||
+	    sfptpd_offset_changed(new_state->offset_from_master, ntp->state.offset_from_master) ||
 	    (!sfptpd_accuracy_equiv(new_state->root_dispersion, ntp->state.root_dispersion)) ||
 	    (new_state->stratum != ntp->state.stratum)) {
 		ntp_send_instance_status(ntp, new_state);
@@ -989,9 +990,7 @@ static void ntp_send_clustering_input(ntp_module_t *ntp)
 		sfptpd_engine_clustering_input(ntp->engine,
 					       SFPTPD_CONFIG_GET_NAME(ntp->config),
 					       sfptpd_clock_get_system_clock(),
-					       offset,
-					       finitel(offset) && offset != 0.0L &&
-					       ntp->state.state == SYNC_MODULE_STATE_SLAVE);
+					       ntp->state.state == SYNC_MODULE_STATE_SLAVE ? offset : NAN);
 	}
 }
 
@@ -1052,8 +1051,9 @@ static void ntp_on_get_status(ntp_module_t *ntp, sfptpd_sync_module_msg_t *msg)
 	status->clock = sfptpd_clock_get_system_clock();
 	status->user_priority = ntp->config->priority;
 
-	sfptpd_time_float_ns_to_timespec(ntp->state.offset_from_master,
-					 &status->offset_from_master);
+	sfptpd_offset_to_timespec(ntp->state.offset_from_master,
+				  &status->offset_from_master,
+				  &status->offset_valid);
 	status->local_accuracy = SFPTPD_ACCURACY_NTP;
 
 	status->clustering_score = ntp->state.clustering_score;
@@ -1674,6 +1674,10 @@ int sfptpd_ntp_module_create(struct sfptpd_config *config,
 	instance_config = (struct sfptpd_ntp_module_config *)
 		sfptpd_config_category_first_instance(config,
 						      SFPTPD_CONFIG_CATEGORY_NTP);
+
+	/* Initialise state */
+	ntp->state.offset_from_master = NAN;
+	ntp->state.root_dispersion = INFINITY;
 
 	/* Set up the clustering evaluator */
 	ntp->state.clustering_evaluator.calc_fn = sfptpd_engine_calculate_clustering_score;

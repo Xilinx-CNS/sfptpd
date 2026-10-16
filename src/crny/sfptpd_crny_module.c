@@ -710,7 +710,7 @@ static bool ntp_convergence_update(crny_module_t *ntp, struct ntp_state *new_sta
 		 * from master */
 		new_state->synchronized = sfptpd_stats_convergence_update(&ntp->convergence,
 									  ntp->wakeup_time.sec,
-									  sfptpd_ntpclient_offset(peer));
+									  peer->tracking_offset);
 	}
 
 	return new_state->synchronized != ntp->state.synchronized;
@@ -781,8 +781,9 @@ void crny_stats_update(crny_module_t *ntp)
 		peer = &ntp->state.peer_info.peers[ntp->state.selected_peer_idx];
 		/* Offset, frequency correction, one-way-delay */
 		sfptpd_stats_collection_update_range(stats, NTP_STATS_ID_OFFSET,
-						     sfptpd_ntpclient_offset(peer),
-						     ntp->state.offset_timestamp, true);
+						     peer->tracking_offset,
+						     ntp->state.offset_timestamp,
+						     isfinite(peer->tracking_offset));
 	} else {
 		struct sfptpd_timespec now;
 		sfptpd_clock_get_time(sfptpd_clock_get_system_clock(), &now);
@@ -853,7 +854,7 @@ static void set_freerunning(struct ntp_state *state,
 			    sfptpd_sync_module_state_t s)
 {
 	state->state = s;
-	state->offset_from_master = 0.0;
+	state->offset_from_master = NAN;
 	state->root_dispersion = INFINITY;
 	state->stratum = 0;
 }
@@ -952,7 +953,7 @@ static void crny_parse_state(struct ntp_state *state, int rc,
 		peer = &state->peer_info.peers[state->selected_peer_idx];
 		state->state = debounced_ok ? SYNC_MODULE_STATE_SLAVE
 					    : SYNC_MODULE_STATE_SETTLING;
-		state->offset_from_master = sfptpd_ntpclient_offset(peer);
+		state->offset_from_master = peer->tracking_offset;
 		/* There is a school of thought that we should set root
 		 * dispersion to INFINITY here. */
 		state->stratum = peer->stratum;
@@ -1837,7 +1838,7 @@ static bool ntp_handle_state_change(crny_module_t *ntp,
 
 	if ((new_state->state != ntp->state.state) ||
 	    (new_state->alarms != ntp->state.alarms) ||
-	    (new_state->offset_from_master != ntp->state.offset_from_master) ||
+	    sfptpd_offset_changed(new_state->offset_from_master, ntp->state.offset_from_master) ||
 	    (!sfptpd_accuracy_equiv(new_state->root_dispersion, ntp->state.root_dispersion)) ||
 	    (new_state->stratum != ntp->state.stratum)) {
 
@@ -1849,8 +1850,9 @@ static bool ntp_handle_state_change(crny_module_t *ntp,
 		status.clock = sfptpd_clock_get_system_clock();
 		status.user_priority = ntp->config->priority;
 
-		sfptpd_time_float_ns_to_timespec(new_state->offset_from_master,
-						 &status.offset_from_master);
+		sfptpd_offset_to_timespec(new_state->offset_from_master,
+					  &status.offset_from_master,
+					  &status.offset_valid);
 		status.local_accuracy = SFPTPD_ACCURACY_NTP;
 
 		status.master.clock_id = SFPTPD_CLOCK_ID_UNINITIALISED;
@@ -1897,7 +1899,7 @@ static void ntp_send_rt_stats_update(crny_module_t *ntp,
 	assert(ntp != NULL);
 
 	if (new_state->state == SYNC_MODULE_STATE_SLAVE) {
-		sfptpd_time_t offset = sfptpd_ntpclient_offset(&new_state->peer_info.peers[new_state->selected_peer_idx]);
+		sfptpd_time_t offset = new_state->peer_info.peers[new_state->selected_peer_idx].tracking_offset;
 
 		bool disciplining = new_state->sys_info.clock_control_enabled;
 
@@ -1918,14 +1920,12 @@ static void ntp_send_clustering_input(crny_module_t *ntp, struct ntp_state *stat
 	assert(ntp != NULL);
 
 	if (ntp->ctrl_flags & SYNC_MODULE_CLUSTERING_DETERMINANT) {
-		sfptpd_time_t offset = sfptpd_ntpclient_offset(&state->peer_info.peers[state->selected_peer_idx]);
+		sfptpd_time_t offset = state->peer_info.peers[state->selected_peer_idx].tracking_offset;
 
 		sfptpd_engine_clustering_input(ntp->engine,
 					       SFPTPD_CONFIG_GET_NAME(ntp->config),
 					       sfptpd_clock_get_system_clock(),
-					       offset,
-					       finitel(offset) && offset != 0.0L &&
-					       state->state == SYNC_MODULE_STATE_SLAVE);
+					       state->state == SYNC_MODULE_STATE_SLAVE ? offset : NAN);
 	}
 }
 
@@ -2114,8 +2114,9 @@ static void ntp_on_get_status(crny_module_t *ntp, sfptpd_sync_module_msg_t *msg)
 	status->clock = sfptpd_clock_get_system_clock();
 	status->user_priority = ntp->config->priority;
 
-	sfptpd_time_float_ns_to_timespec(ntp->state.offset_from_master,
-					 &status->offset_from_master);
+	sfptpd_offset_to_timespec(ntp->state.offset_from_master,
+				  &status->offset_from_master,
+				  &status->offset_valid);
 	status->local_accuracy = SFPTPD_ACCURACY_NTP;
 
 	status->clustering_score = ntp->state.clustering_score;
@@ -2273,7 +2274,7 @@ static void ntp_on_save_state(crny_module_t *ntp, sfptpd_sync_module_msg_t *msg)
 			sfptpd_clock_get_long_name(clock),
 			crny_state_text(ntp->state.state, 0),
 			alarms, constraints, flags,
-			sfptpd_ntpclient_offset(peer),
+			peer->tracking_offset,
 			ntp->state.synchronized,
 			host,
 			ntp->state.peer_info.num_peers,
@@ -2354,7 +2355,7 @@ static void ntp_on_write_topology(crny_module_t *ntp, sfptpd_sync_module_msg_t *
 		sfptpd_log_topology_write_field(stream, true, "%s", host);
 		sfptpd_log_topology_write_1to1_connector(stream, false, true,
 							 SFPTPD_FORMAT_TOPOLOGY_FLOAT,
-							 sfptpd_ntpclient_offset(peer));
+							 peer->tracking_offset);
 		break;
 
 	default:
@@ -2567,10 +2568,8 @@ static int ntp_on_startup(void *context)
 		goto fail;
 	}
 
-	if (!ntp->chrony_running)
-		ntp->state.state = SYNC_MODULE_STATE_DISABLED;
-	else
-		ntp->state.state = SYNC_MODULE_STATE_SETTLING;
+	set_freerunning(&ntp->state, ntp->chrony_running ?
+			SYNC_MODULE_STATE_SETTLING : SYNC_MODULE_STATE_DISABLED);
 	set_settling_expiry(ntp);
 	ntp->state.holdover = SFPTPD_CLOCK_CLASS_FREERUNNING;
 

@@ -77,7 +77,6 @@ struct sfptpd_clustering_input {
 	const char *instance_name;
 	struct sfptpd_clock *clock;
 	sfptpd_time_t offset_from_master;
-	bool offset_valid;
 };
 
 
