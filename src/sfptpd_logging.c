@@ -1282,10 +1282,17 @@ ssize_t sfptpd_log_render_rt_stat_json(struct sfptpd_log_time_cache *log_time_ca
 
 	LPRINTF(json_stats_fp, "],\"stats\":{");
 
-	/* Print those stats which are present */
+	/* Print those stats which are present.
+	 * JSON is buggy and has no way to represent NAN. We shall use 'null'
+	 * in case a NAN value escapes to here - generally we have already
+	 * tried to trap these at the semantic level ("no offset") to omit. */
 	#define FLOAT_JSON_OUT(k, v) \
 		if (entry->stat_present & (1 << k)) { \
-			LPRINTF(json_stats_fp, "%s\"%s\":%Lf", comma, RT_STATS_KEY_NAMES[k], v); \
+			if (isfinite(v)) { \
+				LPRINTF(json_stats_fp, "%s\"%s\":%Lf", comma, RT_STATS_KEY_NAMES[k], v); \
+			} else { \
+				LPRINTF(json_stats_fp, "%s\"%s\":null", comma, RT_STATS_KEY_NAMES[k]); \
+			} \
 			comma = ","; \
 		}
 	#define INT_JSON_OUT(k, v) \
