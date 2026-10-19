@@ -1614,6 +1614,7 @@ static void vsfptpd_engine_pack_rt_stats(
 	assert(clock_slave != NULL);
 
 	const uint8_t *ptr_eui64;
+	bool omit_next = false;
 
 	memset(&msg->stats, 0, sizeof(msg->stats));
 	msg->stats.log_time = *log_time;
@@ -1628,72 +1629,83 @@ static void vsfptpd_engine_pack_rt_stats(
 	msg->stats.stat_present = 0;
 
 	while (true) {
+		struct sfptpd_sync_instance_rt_stats_entry dummy, *s;
 		int key = va_arg(ap, int);
+		bool skip;
 
 		if (key == STATS_KEY_END)
 			break;
 		assert(key < STATS_KEY_END);
 
+		/* Skip stat if previous excluded by preceding IF expression */
+		s = (skip = omit_next) ? &dummy : &msg->stats;
+		omit_next = false;
+
 		switch (key) {
 		case STATS_KEY_OFFSET:
-			msg->stats.offset = va_arg(ap, sfptpd_time_t);
+			s->offset = va_arg(ap, sfptpd_time_t);
 			break;
 		case STATS_KEY_FREQ_ADJ:
-			msg->stats.freq_adj = va_arg(ap, sfptpd_time_t);
+			s->freq_adj = va_arg(ap, sfptpd_time_t);
 			break;
 		case STATS_KEY_OWD:
-			msg->stats.one_way_delay = va_arg(ap, sfptpd_time_t);
+			s->one_way_delay = va_arg(ap, sfptpd_time_t);
 			break;
 		case STATS_KEY_PARENT_ID:
 			ptr_eui64 = va_arg(ap, uint8_t *);
 			if (ptr_eui64 == NULL)
 				continue;
-			memcpy(msg->stats.parent_id, ptr_eui64, sizeof msg->stats.parent_id);
+			memcpy(s->parent_id, ptr_eui64, sizeof s->parent_id);
 			break;
 		case STATS_KEY_GM_ID:
 			ptr_eui64 = va_arg(ap, uint8_t *);
 			if (ptr_eui64 == NULL)
 				continue;
-			memcpy(msg->stats.gm_id, ptr_eui64, sizeof msg->stats.gm_id);
+			memcpy(s->gm_id, ptr_eui64, sizeof s->gm_id);
 			break;
 		case STATS_KEY_PPS_OFFSET:
-			msg->stats.pps_offset = va_arg(ap, sfptpd_time_t);
+			s->pps_offset = va_arg(ap, sfptpd_time_t);
 			break;
 		case STATS_KEY_BAD_PERIOD:
-			msg->stats.bad_period_count = va_arg(ap, int);
+			s->bad_period_count = va_arg(ap, int);
 			break;
 		case STATS_KEY_OVERFLOWS:
-			msg->stats.overflow_count = va_arg(ap, int);
+			s->overflow_count = va_arg(ap, int);
 			break;
 		case STATS_KEY_ACTIVE_INTF:
-			msg->stats.active_intf = va_arg(ap, struct sfptpd_interface *);
-			if (msg->stats.active_intf == NULL)
+			s->active_intf = va_arg(ap, struct sfptpd_interface *);
+			if (s->active_intf == NULL)
 				continue;
 			break;
 		case STATS_KEY_BOND_NAME:
-			msg->stats.bond_name = va_arg(ap, char *);
-			if (msg->stats.bond_name == NULL)
+			s->bond_name = va_arg(ap, char *);
+			if (s->bond_name == NULL)
 				continue;
 			break;
 		case STATS_KEY_P_TERM:
-			msg->stats.p_term = va_arg(ap, long double);
+			s->p_term = va_arg(ap, long double);
 			break;
 		case STATS_KEY_I_TERM:
-			msg->stats.i_term = va_arg(ap, long double);
+			s->i_term = va_arg(ap, long double);
 			break;
 		case STATS_KEY_M_TIME:
-			msg->stats.time_master = va_arg(ap, struct sfptpd_timespec);
-			msg->stats.has_m_time = true;
+			s->time_master = va_arg(ap, struct sfptpd_timespec);
+			s->has_m_time = true;
 			break;
 		case STATS_KEY_S_TIME:
-			msg->stats.time_slave = va_arg(ap, struct sfptpd_timespec);
-			msg->stats.has_s_time = true;
+			s->time_slave = va_arg(ap, struct sfptpd_timespec);
+			s->has_s_time = true;
 			break;
+		case STATS_KEY_IF:
+			/* Virtual key controlling next stat */
+			omit_next = !va_arg(ap, int);
+			continue;
 		default:
 			CRITICAL("sfptpd_engine_post_rt_stats: unknown key given (%d)\n", key);
 		}
 
-		msg->stats.stat_present |= (1 << key);
+		if (!skip)
+			msg->stats.stat_present |= (1 << key);
 	}
 }
 
@@ -1766,6 +1778,7 @@ void sfptpd_engine_post_rt_stats_simple(struct sfptpd_engine *engine,
 				    STATS_KEY_FREQ_ADJ, stats.freq_adj,
 				    STATS_KEY_P_TERM, stats.p_term,
 				    STATS_KEY_I_TERM, stats.i_term,
+				    STATS_KEY_IF, isfinite(stats.offset),
 				    STATS_KEY_OFFSET, stats.offset,
 				    STATS_KEY_M_TIME, stats.time_master,
 				    STATS_KEY_S_TIME, stats.time_slave,

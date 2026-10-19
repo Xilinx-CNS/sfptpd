@@ -519,6 +519,7 @@ static void gps_send_rt_stats_update(struct gps_instance *gps,
 					    "gps", NULL, sfptpd_clock_get_system_clock(),
 					    disciplining, false,
 					    new_state->synchronized, new_state->alarms,
+					    STATS_KEY_IF, isfinite(offset),
 					    STATS_KEY_OFFSET, offset,
 					    STATS_KEY_END);
 	}
