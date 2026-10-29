@@ -1041,7 +1041,16 @@ int main(int argc, char **argv)
 	rc = sfptpd_thread_main(&main_thread_ops, &signal_set, main_on_signal, NULL);
 
 exit:
-	sfptpd_threading_shutdown();
+	int threading_rc = sfptpd_threading_shutdown();
+	if (threading_rc != 0) {
+		/* It is worth flushing logs; */
+		fflush(NULL);
+
+		/* otherwise, if threads survive then a number of operations
+		 * become unsafe: terminate the process as soon as possible. */
+		_exit(threading_rc);
+	}
+
 	sfptpd_clock_shutdown();
 	sfptpd_interface_shutdown(config);
 	hardware_state_lock_destroy();

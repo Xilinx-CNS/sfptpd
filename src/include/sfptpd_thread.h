@@ -135,8 +135,9 @@ int sfptpd_threading_initialise(unsigned int num_global_msgs,
 
 /** Shutdown the threading library and free resources. Note that this should
  * only be done after all threads have exited.
+ * @return 0 on success or an errno otherwise
  */
-void sfptpd_threading_shutdown(void);
+int sfptpd_threading_shutdown(void);
 
 /** Main entry point into threading code. This should be called once from
  * main() to enter threading library. The function will only return when the

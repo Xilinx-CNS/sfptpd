@@ -1981,7 +1981,7 @@ fail1:
 }
 
 
-void sfptpd_threading_shutdown(void)
+int sfptpd_threading_shutdown(void)
 {
 	struct sfptpd_thread *thread;
 
@@ -1993,8 +1993,12 @@ void sfptpd_threading_shutdown(void)
 	}
 
 	for (thread = sfptpd_thread_lib.thread_list; thread != NULL; thread = thread->next)
-		WARNING("threading shutdown but thread %s still exists\n",
-			thread->name);
+		CRITICAL("threading shutdown but thread %s still exists\n",
+			 thread->name);
+
+	/* The only safe thing to do is to terminate the process now */
+	if (sfptpd_thread_lib.thread_list)
+		return EBUSY;
 
 	for (thread = sfptpd_thread_lib.zombie_list; thread != NULL;) {
 		struct sfptpd_thread *next_zombie = thread->next_zombie;
@@ -2013,6 +2017,7 @@ void sfptpd_threading_shutdown(void)
 	pool_destroy(&sfptpd_thread_lib.global_msg_pool);
 	pool_destroy(&sfptpd_thread_lib.rt_stats_msg_pool);
 	(void)pthread_sigmask(SIG_SETMASK, &sfptpd_thread_lib.original_signal_set, NULL);
+	return 0;
 }
 
 
