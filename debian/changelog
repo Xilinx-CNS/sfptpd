@@ -1,4 +1,4 @@
-sfptpd (3.10.0.1000-1) UNRELEASED; urgency=medium
+sfptpd (3.10.0.1002-1) UNRELEASED; urgency=medium
 
   * New upstream release.
   * Switch from dh_sysuser to dh_installsysusers.
