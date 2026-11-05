@@ -77,7 +77,6 @@ struct sfptpd_clustering_input {
 	const char *instance_name;
 	struct sfptpd_clock *clock;
 	sfptpd_time_t offset_from_master;
-	bool offset_valid;
 };
 
 
@@ -129,6 +128,7 @@ enum sfptpd_rt_stats_key {     /* Type of following argument */
 	STATS_KEY_I_TERM,      /*  long double               */
 	STATS_KEY_M_TIME,      /*  struct timespec           */
 	STATS_KEY_S_TIME,      /*  struct timespec           */
+	STATS_KEY_IF,          /* Next stat conditional on bool */
 	STATS_KEY_END
 };
 

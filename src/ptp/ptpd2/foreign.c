@@ -418,7 +418,7 @@ calculateForeignOffset(ForeignSyncSnapshot *syncSnapshot, const Timestamp *syncO
 void
 recordForeignSync(const MsgHeader *header, PtpClock *ptpClock, const struct sfptpd_timespec *timestamp)
 {
-	if (ptpClock->discriminator_valid) {
+	if (sfptpd_offset_valid(ptpClock->discriminator_offset)) {
 		ForeignMasterRecord *record = findForeignMasterRecord(header, &ptpClock->foreign);
 		if (record) {
 			ForeignSyncSnapshot *snapshot = &record->nextSyncSnapshot;
@@ -445,7 +445,7 @@ recordForeignSync(const MsgHeader *header, PtpClock *ptpClock, const struct sfpt
 void
 recordForeignFollowUp(const MsgHeader *header, PtpClock *ptpClock, const MsgFollowUp *payload)
 {
-	if (ptpClock->discriminator_valid) {
+	if (sfptpd_offset_valid(ptpClock->discriminator_offset)) {
 		ForeignMasterRecord *record = findForeignMasterRecord(header, &ptpClock->foreign);
 		if (record) {
 			ForeignSyncSnapshot *snapshot = &record->nextSyncSnapshot;

@@ -704,7 +704,7 @@ getQualification (ForeignMasterRecord *foreign,
 
 	/* Disqualify masters whose Sync times are too far out from the BMC
 	 * discriminator time source, if enabled. */
-	if (discriminator_offset) {
+	if (sfptpd_offset_valid(discriminator_offset)) {
 		ForeignSyncSnapshot *syncSnapshot = &foreign->syncSnapshot;
 
 		/* If we have not yet seen a sync then wait until we do */

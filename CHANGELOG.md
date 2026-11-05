@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 (c) Copyright 2012-2026 Advanced Micro Devices, Inc.
 
-## [3.10.0.1001] - Unreleased
+## [3.10.0.1002] - Unreleased
 
 ### Added
 
@@ -49,6 +49,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Issue SWPTP-653
   - Stop manipulating closed fds in epoll set, causing spurious warnings.
+- Issue SWPTP-1115
+  - Only report 0.0ns for measured, not absent or error offsets.
 - Issue SWPTP-1592
   - Track PPS pin and function configuration independently.
   - Allow X4 PPS-OUT to be enabled.
@@ -94,6 +96,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     effect only when ToD is stable.
 - Issue SWPTP-1691:
   - Carry forward existing clock freq-adj into PPS sync instances.
+- Issue SWPTP-1693:
+  - Take into account deliberate slew when deciding PPS period rejection.
 - Issue SWPTP-1695:
   - If Syncs are sent before the transmit timestamp for an earlier sync is
     recovered, send both the earlier and later FollowUp messages when possible.

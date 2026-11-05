@@ -129,7 +129,7 @@ int sfptpd_time_cmp(const struct sfptpd_timespec *a, const struct sfptpd_timespe
 		return 0;
 }
 
-void sfptpd_time_negate(struct sfptpd_timespec *a, struct sfptpd_timespec *b)
+void sfptpd_time_negate(struct sfptpd_timespec *a, const struct sfptpd_timespec *b)
 {
 	sfptpd_time_subtract(a, &SFPTPD_NULL_TIME, b);
 }

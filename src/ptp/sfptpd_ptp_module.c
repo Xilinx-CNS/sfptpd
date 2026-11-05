@@ -2005,8 +2005,8 @@ static bool ptp_update_instance_state(struct sfptpd_ptp_instance *instance,
 	    (snapshot.time.leap61 != instance->ptpd_port_snapshot.time.leap61))
 		leap_second_changed = true;
 
-	/* Check whether the offset has changed. */
-	offset_changed = snapshot.current.offset_from_master != ofm;
+	/* Check whether the offset has changed, avoiding NaN->NaN false firing. */
+	offset_changed = sfptpd_offset_changed(snapshot.current.offset_from_master, ofm);
 
 	/* Store the new state */
 	instance->ptpd_port_snapshot = snapshot;
@@ -2050,8 +2050,7 @@ static bool ptp_update_instance_state(struct sfptpd_ptp_instance *instance,
 		sfptpd_engine_clustering_input(module->engine,
 					       instance->config->hdr.name,
 					       instance->ptpd_port_private->clock,
-					       ofm,
-					       finitel(ofm) && ofm != 0.0L);
+					       instance->ptpd_port_snapshot.current.offset_from_master);
 	}
 
 	/* Check for blocked state change */
@@ -2075,9 +2074,10 @@ static bool ptp_update_instance_state(struct sfptpd_ptp_instance *instance,
 		status.clock = instance->ptpd_port_private->clock;
 		status.user_priority = instance->config->priority;
 		status.clustering_score = current_clustering_score;
-		sfptpd_time_float_ns_to_timespec(instance->ptpd_port_snapshot.current.offset_from_master,
-						 &status.offset_from_master);
-
+		sfptpd_offset_to_timespec((instance->ptpd_port_snapshot.port.state == PTPD_SLAVE ?
+					   instance->ptpd_port_snapshot.current.offset_from_master : NAN),
+					  &status.offset_from_master,
+					  &status.offset_valid);
 		status.local_accuracy = ptp_get_instance_accuracy(instance);
 		ptp_translate_master_characteristics(instance, &status);
 
@@ -2221,6 +2221,7 @@ static void ptp_send_instance_rt_stats_update(struct sfptpd_engine *engine,
 				instance->blocked_snapshot,
 				instance->synchronized,
 				ptp_get_alarms_snapshot(instance),
+				STATS_KEY_IF, isfinite(ofm_ns),
 				STATS_KEY_OFFSET, ofm_ns,
 				STATS_KEY_FREQ_ADJ, instance->ptpd_port_snapshot.current.frequency_adjustment,
 				STATS_KEY_OWD, owd_ns,
@@ -2233,7 +2234,8 @@ static void ptp_send_instance_rt_stats_update(struct sfptpd_engine *engine,
 				STATS_KEY_OVERFLOWS, pps_stats.overflow_count,
 				STATS_KEY_P_TERM, instance->ptpd_port_snapshot.current.servo_p_term,
 				STATS_KEY_I_TERM, instance->ptpd_port_snapshot.current.servo_i_term,
-				offset_time->sec != 0 ? STATS_KEY_S_TIME : STATS_KEY_END, *offset_time,
+				STATS_KEY_IF, offset_time->sec != 0,
+				STATS_KEY_S_TIME, *offset_time,
 				STATS_KEY_END);
 		} else {
 			sfptpd_engine_post_rt_stats(engine, log_time,
@@ -2243,6 +2245,7 @@ static void ptp_send_instance_rt_stats_update(struct sfptpd_engine *engine,
 				instance->blocked_snapshot,
 				instance->synchronized,
 				ptp_get_alarms_snapshot(instance),
+				STATS_KEY_IF, isfinite(ofm_ns),
 				STATS_KEY_OFFSET, ofm_ns,
 				STATS_KEY_FREQ_ADJ, instance->ptpd_port_snapshot.current.frequency_adjustment,
 				STATS_KEY_OWD, owd_ns,
@@ -2252,7 +2255,8 @@ static void ptp_send_instance_rt_stats_update(struct sfptpd_engine *engine,
 				STATS_KEY_BOND_NAME, bond_info->bond_mode == SFPTPD_BOND_MODE_NONE ? NULL : bond_info->bond_if,
 				STATS_KEY_P_TERM, instance->ptpd_port_snapshot.current.servo_p_term,
 				STATS_KEY_I_TERM, instance->ptpd_port_snapshot.current.servo_i_term,
-				offset_time->sec != 0 ? STATS_KEY_S_TIME : STATS_KEY_END, *offset_time,
+				STATS_KEY_IF, offset_time->sec != 0,
+				STATS_KEY_S_TIME, *offset_time,
 				STATS_KEY_END);
 		}
 	}
@@ -2325,12 +2329,10 @@ static void ptp_on_get_status(sfptpd_ptp_module_t *ptp, sfptpd_sync_module_msg_t
 	status->local_accuracy = ptp_get_instance_accuracy(instance);
 
 	/* The offset is only valid in the slave state */
-	if (instance->ptpd_port_snapshot.port.state == PTPD_SLAVE) {
-		sfptpd_time_float_ns_to_timespec(instance->ptpd_port_snapshot.current.offset_from_master,
-						 &status->offset_from_master);
-	} else {
-		sfptpd_time_zero(&status->offset_from_master);
-	}
+	sfptpd_offset_to_timespec((instance->ptpd_port_snapshot.port.state == PTPD_SLAVE ?
+				   instance->ptpd_port_snapshot.current.offset_from_master : NAN),
+				  &status->offset_from_master,
+				  &status->offset_valid);
 
 	ptp_translate_master_characteristics(instance, status);
 
@@ -3188,8 +3190,7 @@ static void ptp_on_link_table(sfptpd_ptp_module_t *ptp, sfptpd_sync_module_msg_t
 }
 
 
-static bool ptp_measure_offset_from_discriminator(struct sfptpd_ptp_instance *instance,
-						  sfptpd_time_t *result)
+static sfptpd_time_t ptp_measure_offset_from_discriminator(struct sfptpd_ptp_instance *instance)
 {
 	struct sfptpd_timespec discrim_to_instance_lrc;
 	bool discriminator_valid = false;
@@ -3205,7 +3206,7 @@ static bool ptp_measure_offset_from_discriminator(struct sfptpd_ptp_instance *in
 		rc = sfptpd_sync_module_get_status(instance->discriminator.sync_instance->module,
 						   instance->discriminator.sync_instance->handle,
 						   &status);
-		if (rc == 0 && !sfptpd_time_is_zero(&status.offset_from_master)) {
+		if (rc == 0 && status.offset_valid) {
 			struct sfptpd_timespec discrim_lrc_to_instance_lrc;
 			rc = sfptpd_clock_compare(status.clock,
 						  instance->ptpd_port_private->clock,
@@ -3225,19 +3226,16 @@ static bool ptp_measure_offset_from_discriminator(struct sfptpd_ptp_instance *in
 			discriminator_valid = true;
 	}
 
-	if (discriminator_valid) {
+	if (discriminator_valid)
 		TRACE_L5("ptp: measured offset from BMC discriminator to %s lrc of " SFPTPD_FMT_SSFTIMESPEC "\n",
 			 SFPTPD_CONFIG_GET_NAME(instance->config),
 			 SFPTPD_ARGS_SSFTIMESPEC(discrim_to_instance_lrc));
-		*result = sfptpd_time_timespec_to_float_ns(&discrim_to_instance_lrc);
-	} else if (instance->discriminator_type != DISC_NONE) {
+	else if (instance->discriminator_type != DISC_NONE)
 		TRACE_L4("ptp: could not measure offset from BMC discriminator for %s%s%s\n",
 			 SFPTPD_CONFIG_GET_NAME(instance->config),
 			 rc ? ", " : "",
 			 rc ? strerror(rc) : "");
-	}
-
-	return discriminator_valid;
+	return sfptpd_offset_from_timespec(&discrim_to_instance_lrc, discriminator_valid);
 }
 
 
@@ -3251,14 +3249,10 @@ static void ptp_on_timer(void *user_context, unsigned int id)
 
 	for(interface = ptp->intf_list; interface; interface = interface->next) {
 		for (instance = interface->instance_list; instance; instance = instance->next) {
-			sfptpd_time_t discrim_to_instance_lrc = 0.0L;
-			bool discriminator_valid;
 
 			/* Pass offset from BMC discriminator clock */
-			discriminator_valid = ptp_measure_offset_from_discriminator(instance,
-										    &discrim_to_instance_lrc);
-			instance->ptpd_port_private->discriminator_valid = discriminator_valid;
-			instance->ptpd_port_private->discriminator_offset = discrim_to_instance_lrc;
+			instance->ptpd_port_private->discriminator_offset =
+				ptp_measure_offset_from_discriminator(instance);
 
 			/* Process the timer tick. Note that we pass the control
 			 * flags into this function because the timer tick

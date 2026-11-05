@@ -73,7 +73,7 @@ int sfptpd_time_cmp(const struct sfptpd_timespec *a, const struct sfptpd_timespe
  * @param a  Negated result
  * @param b  Time to be negated
  */
-void sfptpd_time_negate(struct sfptpd_timespec *a, struct sfptpd_timespec *b);
+void sfptpd_time_negate(struct sfptpd_timespec *a, const struct sfptpd_timespec *b);
 
 /** Compare time a and b and return true if a is greater than or equal to b
  * @param a  First time
@@ -163,6 +163,10 @@ static inline sfptpd_time_t sfptpd_time_scaled_ns_to_float_ns(sfptpd_time_fp16_t
  */
 static inline sfptpd_time_fp16_t sfptpd_time_float_ns_to_scaled_ns(sfptpd_time_t t)
 {
+	/* There is no sentinel for NaN; we'd better use 0.0 for defined behaviour */
+	if (isnan(t))
+		t = 0.0;
+
 	/* Convert to a scaled ns format and saturate. */
 	t *= 65536.0;
 	if (t > (sfptpd_time_t)INT64_MAX)
@@ -365,5 +369,34 @@ static inline struct sfptpd_timespec sfptpd_time_max(void)
 					  .nsec_frac = UINT32_MAX };
 }
 
+/****************************************************************************
+ * Higher level helper functions
+****************************************************************************/
+
+static inline void sfptpd_offset_to_timespec(sfptpd_time_t offset,
+					     struct sfptpd_timespec *t,
+					     bool *valid)
+{
+	if ((*valid = isfinite(offset)))
+		sfptpd_time_float_ns_to_timespec(offset, t);
+	else
+		*t = SFPTPD_NULL_TIME;
+}
+
+static inline sfptpd_time_t sfptpd_offset_from_timespec(const struct sfptpd_timespec *t,
+							bool valid)
+{
+	return valid ? sfptpd_time_timespec_to_float_ns(t) : NAN;
+}
+
+static inline bool sfptpd_offset_changed(sfptpd_time_t a, sfptpd_time_t b)
+{
+	return a != b && !(isnan(a) && isnan(b));
+}
+
+static inline bool sfptpd_offset_valid(sfptpd_time_t offset)
+{
+	return isfinite(offset);
+}
 
 #endif /* _SFPTPD_TIME_H */

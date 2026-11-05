@@ -252,7 +252,7 @@ void sfptpd_servo_reset(struct sfptpd_servo *servo)
 	sfptpd_pid_filter_reset(&servo->pid_filter);
 
 	servo->freq_adjust_ppb = servo->freq_correction_ppb;
-	servo->offset_from_master_ns = 0.0;
+	servo->offset_from_master_ns = NAN;
 
 	DBG_L4("%s: reset filters\n", servo->servo_name);
 }
@@ -348,20 +348,20 @@ void sfptpd_servo_set_clocks(struct sfptpd_servo *servo, struct sfptpd_clock *ma
 }
 
 
-int sfptpd_servo_step_clock(struct sfptpd_servo *servo, struct sfptpd_timespec *offset)
+int sfptpd_servo_step_clock(struct sfptpd_servo *servo, const struct sfptpd_timespec *offset)
 {
 	int rc;
-	struct sfptpd_timespec zero = sfptpd_time_null();
+	struct sfptpd_timespec reverse;
 	
 	assert(servo != NULL);
 	assert(servo->slave != NULL);
 	assert(offset != NULL);
 
 	/* We actually need to step the clock backwards by the specified offset */
-	sfptpd_time_subtract(offset, &zero, offset);
+	sfptpd_time_negate(&reverse, offset);
     
 	/* Step the slave clock by the specified offset */
-	rc = sfptpd_clock_adjust_time(servo->slave, offset);
+	rc = sfptpd_clock_adjust_time(servo->slave, &reverse);
 	if (rc != 0) {
 		SYNC_MODULE_ALARM_SET(servo->alarms, CLOCK_CTRL_FAILURE);
 		WARNING("%s: failed to adjust offset of clock %s, error %s\n",
@@ -655,12 +655,12 @@ int sfptpd_servo_synchronize(struct sfptpd_engine *engine, struct sfptpd_servo *
 	return rc;
 }
 
-void sfptpd_servo_get_offset_from_master(struct sfptpd_servo *servo, struct sfptpd_timespec *offset)
+void sfptpd_servo_get_offset_from_master(struct sfptpd_servo *servo, struct sfptpd_timespec *offset, bool *valid)
 {
 	assert(servo != NULL);
 	assert(offset != NULL);
 
-	sfptpd_time_float_ns_to_timespec(servo->offset_from_master_ns, offset);
+	sfptpd_offset_to_timespec(servo->offset_from_master_ns, offset, valid);
 }
 
 

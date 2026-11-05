@@ -1088,7 +1088,6 @@ struct ptpd_port_context {
 	SlaveEventMonitoringState slave_tx_event_timestamps_state[PTPD_SLAVE_TX_TS_NUM];
 
 	/* @SWPTP-906: external clock discriminator for BMCA */
-	bool discriminator_valid;
 	sfptpd_time_t discriminator_offset;
 
 	/* Compensation for leap second to maintain TAI in master test mode */

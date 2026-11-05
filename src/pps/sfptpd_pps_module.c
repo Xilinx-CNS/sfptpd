@@ -834,11 +834,10 @@ static int pps_test_mode_bogus_event(pps_module_t *pps,
 
 static void tod_reset(struct time_of_day *tod)
 {
-	sfptpd_time_zero(&tod->status.offset_from_master);
-
-	/* When ToD offset is zeroed, it means "continue as you are", so
-	 * it is OK to claim accurate. */
-	tod->accuracy = 0.0;
+	sfptpd_offset_to_timespec(NAN,
+				  &tod->status.offset_from_master,
+				  &tod->status.offset_valid);
+	tod->accuracy = INFINITY;
 }
 
 static void pps_servo_reset(pps_module_t *pps,
@@ -852,7 +851,7 @@ static void pps_servo_reset(pps_module_t *pps,
 
 	instance->freq_adjust_base = sfptpd_clock_get_freq_correction(instance->clock);
 	instance->freq_adjust_ppb = instance->freq_adjust_base;
-	instance->offset_from_master_ns = 0.0;
+	instance->offset_from_master_ns = NAN;
 
 	tod_reset(&pps->time_of_day);
 	sfptpd_time_zero(&instance->pps_timestamp);
@@ -919,7 +918,8 @@ static void pps_servo_update(pps_module_t *pps,
 	struct sfptpd_timespec diff = { 0 };
 	struct sfptpd_timespec tod_offset = pps->time_of_day.status.offset_from_master;
 	sfptpd_accuracy_t tod_accuracy =
-		pps->time_of_day.status.state == SYNC_MODULE_STATE_SLAVE ?
+		pps->time_of_day.status.state == SYNC_MODULE_STATE_SLAVE &&
+		pps->time_of_day.status.offset_valid ?
 		pps->time_of_day.accuracy : INFINITY;
 
 	assert(pps != NULL);
@@ -1442,7 +1442,8 @@ static void pps_stats_update(pps_module_t *pps,
 	sfptpd_stats_collection_update_range(stats, PPS_STATS_ID_OFFSET,
 					     instance->offset_from_master_ns,
 					     now,
-					     instance->state == SYNC_MODULE_STATE_SLAVE);
+					     instance->state == SYNC_MODULE_STATE_SLAVE &&
+					     isfinite(instance->offset_from_master_ns));
 	sfptpd_stats_collection_update_range(stats, PPS_STATS_ID_FREQ_ADJ,
 					     instance->freq_adjust_ppb,
 					     now,
@@ -1598,6 +1599,7 @@ static void pps_send_rt_stats_update(pps_module_t *pps,
 				sfptpd_clock_is_blocked(instance->clock),
 				instance->synchronized,
 				instance->alarms,
+				STATS_KEY_IF, isfinite(instance->offset_from_master_ns),
 				STATS_KEY_OFFSET, instance->offset_from_master_ns,
 				STATS_KEY_FREQ_ADJ, instance->freq_adjust_ppb,
 				STATS_KEY_P_TERM, sfptpd_pid_filter_get_p_term(&instance->pid_filter),
@@ -1619,9 +1621,7 @@ static void pps_send_clustering_input(struct sfptpd_pps_module *pps,
 		sfptpd_engine_clustering_input(pps->engine,
 					       SFPTPD_CONFIG_GET_NAME(instance->config),
 					       instance->clock,
-					       offset,
-					       finitel(offset) && offset != 0.0L &&
-					       instance->state == SYNC_MODULE_STATE_SLAVE);
+					       instance->state == SYNC_MODULE_STATE_SLAVE ? offset : NAN);
 	}
 }
 
@@ -1836,7 +1836,7 @@ static void pps_time_of_day_poll(pps_module_t *pps,
 		rc = sfptpd_sync_module_get_status(tod.source.module,
 						   tod.source.handle,
 						   &tod.status);
-		have_offset = rc == 0 && !sfptpd_time_is_zero(&tod.status.offset_from_master);
+		have_offset = rc == 0 && tod.status.offset_valid;
 		if (have_offset) {
 			sfptpd_clockfeed_require_fresh(instance->feed);
 			rc = sfptpd_clockfeed_compare(instance->feed,
@@ -1883,12 +1883,12 @@ static void pps_time_of_day_poll(pps_module_t *pps,
 		 ", accuracy %.3g\n",
 		 SFPTPD_CONFIG_GET_NAME(instance->config),
 		 tod.status.state,
-		 sfptpd_time_timespec_to_float_ns(&tod.status.offset_from_master),
+		 sfptpd_offset_from_timespec(&tod.status.offset_from_master, tod.status.offset_valid),
 		 tod.accuracy);
 
 	/* Log transitions into and out of accurate ToD */
 	bool prev_ok = tod_prev.status.state == SYNC_MODULE_STATE_SLAVE &&
-		       !sfptpd_time_is_zero(&tod_prev.status.offset_from_master) &&
+		       tod_prev.status.offset_valid &&
 		       tod_prev.accuracy < tod_required_accuracy;
 	bool ok = have_offset &&
 		  tod.accuracy < tod_required_accuracy;
@@ -1982,9 +1982,9 @@ static int pps_do_poll(pps_module_t *pps, struct sfptpd_pps_instance *instance)
 		status.clustering_score = instance->clustering_score;
 
 		if (instance->state == SYNC_MODULE_STATE_SLAVE) {
-			sfptpd_time_float_ns_to_timespec(instance->offset_from_master_ns,
-							 &status.offset_from_master);
-
+			sfptpd_offset_to_timespec(instance->offset_from_master_ns,
+						  &status.offset_from_master,
+						  &status.offset_valid);
 			status.user_priority = config->priority;
 			status.master.remote_clock = true;
 			status.master.clock_class = config->master_clock_class;
@@ -1995,7 +1995,9 @@ static int pps_do_poll(pps_module_t *pps, struct sfptpd_pps_instance *instance)
 			status.master.freq_traceable = config->master_freq_traceable;
 			status.master.steps_removed = config->steps_removed;
 		} else {
-			sfptpd_time_zero(&status.offset_from_master);
+			sfptpd_offset_to_timespec(NAN,
+						  &status.offset_from_master,
+						  &status.offset_valid);
 			status.user_priority = instance->config->priority;
 			status.master.remote_clock = false;
 			status.master.clock_class = SFPTPD_CLOCK_CLASS_FREERUNNING;
@@ -2150,9 +2152,9 @@ static void pps_on_get_status(pps_module_t *pps, sfptpd_sync_module_msg_t *msg)
 
 	/* The offset is only valid in the slave state */
 	if (instance->state == SYNC_MODULE_STATE_SLAVE) {
-		sfptpd_time_float_ns_to_timespec(instance->offset_from_master_ns,
-						 &status->offset_from_master);
-
+		sfptpd_offset_to_timespec(instance->offset_from_master_ns,
+					  &status->offset_from_master,
+					  &status->offset_valid);
 		status->user_priority = instance->config->priority;
 		status->master.remote_clock = true;
 		status->master.clock_class = instance->config->master_clock_class;
@@ -2163,7 +2165,9 @@ static void pps_on_get_status(pps_module_t *pps, sfptpd_sync_module_msg_t *msg)
 		status->master.freq_traceable = instance->config->master_freq_traceable;
 		status->master.steps_removed = instance->config->steps_removed;
 	} else {
-		sfptpd_time_zero(&status->offset_from_master);
+		sfptpd_offset_to_timespec(NAN,
+					  &status->offset_from_master,
+					  &status->offset_valid);
 		status->user_priority = instance->config->priority;
 		status->master.remote_clock = false;
 		status->master.clock_class = SFPTPD_CLOCK_CLASS_FREERUNNING;

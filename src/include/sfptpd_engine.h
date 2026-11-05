@@ -182,13 +182,12 @@ void sfptpd_engine_post_rt_stats_simple(struct sfptpd_engine *engine,
  * engine thread so is safe to call from another thread context.
  * @param engine Pointer to the engine instance
  * @param offset_from_master The offset from the remote clock
- * @param offset_valid Whether the offset is valid.
+ * or NAN if invalid.
  */
 void sfptpd_engine_clustering_input(struct sfptpd_engine *engine,
 				    const char *instance_name,
 				    struct sfptpd_clock *lrc,
-				    sfptpd_time_t offset_from_master,
-				    bool offset_valid);
+				    sfptpd_time_t offset_from_master);
 
 /** Allow logs to rotate, by closing and re-opening them.
  * This function sends an asynchronous message to engine thread to action the

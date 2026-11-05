@@ -1,7 +1,7 @@
 AMD Solarflare Enhanced PTP Daemon
 ==================================
 
-Version: v3.10.0.1001
+Version: v3.10.0.1002
 
 These are the release notes for sfptpd on AMD Solarflare adaptors.
 
@@ -152,6 +152,13 @@ Summary of major changes since v3.9.x
 For a full list of changes, see the changelog.
 
 The following major changes are provided in v3.10.x:
+
+- Offsets are only reported as 0.0ns when that is what has been measured
+  (after filtering). Absent offsets will not be reported and 0.0 will not
+  be used to mark an error condition.
+
+  ACTION REQUIRED: Text log parsers and consumers of JSON real time stats
+  must expect stats reports with offset values omitted.
 
 - Major improvements to chronyd integration and time-of-day handling for PPS.
 

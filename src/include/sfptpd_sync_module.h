@@ -210,8 +210,9 @@ struct sfptpd_grandmaster_info {
  * @state Current state of the sync instance
  * @alarms Bitmask of any alarms currently triggered
  * @clock Handle of the clock that this instance is using
- * @offset_from_parent Current offset between immediate remote clock and the
+ * @offset_from_master Current offset between immediate remote clock and the
  * local reference clock
+ * @offset_valid Whether the current offset is valid
  * @user_priority User-specified priority of the sync instance. Smaller values
  * have higher priority.
  * @master Structure containing info about the grandmaster
@@ -224,6 +225,7 @@ typedef struct sfptpd_sync_instance_status {
 	sfptpd_sync_module_constraints_t constraints;
 	struct sfptpd_clock *clock;
 	struct sfptpd_timespec offset_from_master;
+	bool offset_valid;
 	unsigned int user_priority;
 	struct sfptpd_grandmaster_info master;
 	sfptpd_accuracy_t local_accuracy;
@@ -394,7 +396,7 @@ void sfptpd_sync_module_update_leap_second(struct sfptpd_thread *sync_module,
  */
 int sfptpd_sync_module_step_clock(struct sfptpd_thread *sync_module,
 				  struct sfptpd_sync_instance *sync_instance,
-				  struct sfptpd_timespec *offset);
+				  const struct sfptpd_timespec *offset);
 
 /** Write statistics information about current state of sync module to stdout
  * @param sync_module Pointer to sync module

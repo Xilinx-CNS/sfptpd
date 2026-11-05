@@ -410,7 +410,8 @@ void gps_stats_update(struct gps_instance *gps)
 	if (gps->state.state == SYNC_MODULE_STATE_SLAVE) {
 		/* Offset, frequency correction, one-way-delay */
 		sfptpd_stats_collection_update_range(stats, GPS_STATS_ID_OFFSET,gps->state.offset_from_master,
-						     gps->state.offset_timestamp, true);
+						     gps->state.offset_timestamp,
+						     isfinite(gps->state.offset_from_master));
 	} else {
 		sfptpd_stats_collection_update_range(stats, GPS_STATS_ID_OFFSET, 0.0,
 						     now, false);
@@ -465,7 +466,7 @@ void gps_parse_state(struct gps_state *state, int rc, bool offset_unsafe)
 			SYNC_MODULE_STATE_SELECTION: SYNC_MODULE_STATE_LISTENING;
 		sfptpd_time_zero(&state->offset_gps_timestamp);
 		sfptpd_time_zero(&state->offset_timestamp);
-		state->offset_from_master = 0.0L;
+		state->offset_from_master = NAN;
 		state->stratum = 0;
 	}
 
@@ -518,6 +519,7 @@ static void gps_send_rt_stats_update(struct gps_instance *gps,
 					    "gps", NULL, sfptpd_clock_get_system_clock(),
 					    disciplining, false,
 					    new_state->synchronized, new_state->alarms,
+					    STATS_KEY_IF, isfinite(offset),
 					    STATS_KEY_OFFSET, offset,
 					    STATS_KEY_END);
 	}
@@ -534,9 +536,7 @@ static void gps_send_clustering_input(struct gps_instance *gps, struct gps_state
 		sfptpd_engine_clustering_input(gps->module->engine,
 					       SFPTPD_CONFIG_GET_NAME(gps->config),
 					       sfptpd_clock_get_system_clock(),
-					       offset,
-					       finitel(offset) && offset != 0.0L &&
-					       state->state == SYNC_MODULE_STATE_SLAVE);
+					       state->state == SYNC_MODULE_STATE_SLAVE ? offset : NAN);
 	}
 }
 
@@ -588,8 +588,9 @@ static void gps_on_get_status(struct gps_module *module, sfptpd_sync_module_msg_
 	status->user_priority = gps->config->priority;
 	status->constraints = gps->constraints;
 
-	sfptpd_time_float_ns_to_timespec(gps->state.offset_from_master,
-					 &status->offset_from_master);
+	sfptpd_offset_to_timespec(gps->state.offset_from_master,
+				  &status->offset_from_master,
+				  &status->offset_valid);
 	status->local_accuracy = SFPTPD_ACCURACY_GPS;
 
 	status->clustering_score = gps->state.clustering_score;
@@ -839,10 +840,11 @@ static bool gps_handle_state_change(struct gps_instance *gps,
 	status_changed =((new_state->state != gps->state.state) ||
 			 (new_state->alarms != gps->state.alarms) ||
 			 (new_state->stratum != gps->state.stratum) ||
-			 (new_state->offset_from_master != 0 && gps->state.offset_from_master == 0));
+			 (!isnan(new_state->offset_from_master) && isnan(gps->state.offset_from_master)));
 
 	if (status_changed ||
-	    new_state->offset_from_master != gps->state.offset_from_master) {
+	    sfptpd_offset_changed(new_state->offset_from_master,
+				  gps->state.offset_from_master)) {
 
 		/* Send a status update to the sync engine to let it know
 		 * that the state of the GPS module has changed. */
@@ -852,8 +854,9 @@ static bool gps_handle_state_change(struct gps_instance *gps,
 		status.user_priority = gps->config->priority;
 		status.constraints = gps->constraints;
 
-		sfptpd_time_float_ns_to_timespec(new_state->offset_from_master,
-						 &status.offset_from_master);
+		sfptpd_offset_to_timespec(new_state->offset_from_master,
+					  &status.offset_from_master,
+					  &status.offset_valid);
 		status.local_accuracy = SFPTPD_ACCURACY_GPS;
 
 		status.master.clock_id = SFPTPD_CLOCK_ID_UNINITIALISED;
@@ -1161,7 +1164,7 @@ static bool gps_state_machine(struct gps_instance *gps, int read_rc)
 	return (next_state->state != gps->state.state ||
 		next_state->sats_used != gps->state.sats_used ||
 		next_state->sats_seen != gps->state.sats_seen ||
-		next_state->offset_from_master != gps->state.offset_from_master);
+		sfptpd_offset_changed(next_state->offset_from_master, gps->state.offset_from_master));
 }
 
 
@@ -1344,6 +1347,8 @@ static int gps_create_instances(struct sfptpd_config *configs,
 		gps->module = module;
 		gps->config = config;
 		gps->gpsd_fd = -1;
+		gps->state.offset_from_master = NAN;
+		gps->state.est_accuracy = INFINITY;
 		SYNC_MODULE_CONSTRAINT_SET(gps->constraints, CANNOT_BE_SELECTED);
 
 		*next = gps;
