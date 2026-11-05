@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-# (c) Copyright 2024 Advanced Micro Devices, Inc.
+# (c) Copyright 2024-2026 Advanced Micro Devices, Inc.
 name: "Create test packages"
 
 on:
@@ -23,7 +23,7 @@ jobs:
           - dist: el8
             build_os: almalinux/8
             extra_build_deps: systemd-rpm-macros
-    runs-on: ubuntu-latest
+    runs-on: linux-latest
     env:
       BUILD_DEPS: rpm-build gcc make libmnl-devel libcap-devel python3-devel
     container:
@@ -57,7 +57,7 @@ jobs:
 
   bin-tgz:
     name: binary tarball
-    runs-on: ubuntu-latest
+    runs-on: linux-latest
     env:
       BUILD_DEPS: gcc make libmnl-devel libcap-devel
     container:
