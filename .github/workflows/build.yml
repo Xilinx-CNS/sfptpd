@@ -8,7 +8,7 @@ on: [push, pull_request]
 jobs:
   build_and_test:
     name: Unit tests and build
-    runs-on: ubuntu-latest
+    runs-on: linux-latest
     steps:
       - name: sfptpd_checkout
         uses: actions/checkout@v4
@@ -18,7 +18,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libmnl-dev
+          sudo apt-get install -y libmnl-dev make gcc
 
       - name: build
         run: |

@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: BSD-3-Clause
-# (c) Copyright 2024 Advanced Micro Devices, Inc.
+# (c) Copyright 2024-2026 Advanced Micro Devices, Inc.
 
 name: "Create test packages"
 
 on:
   workflow_dispatch:
   push:
-    branches: [master, v3_7]
+    branches: [master, v3_10, v3_9, v3_8]
     tags: [v*, sfptpd-*]
 
 permissions:
@@ -21,7 +21,7 @@ jobs:
           - dist: el9
             build_os: almalinux/9
             extra_build_deps: systemd-rpm-macros
-    runs-on: ubuntu-latest
+    runs-on: linux-latest
     env:
       BUILD_DEPS: rpm-build git gcc make libmnl-devel libcap-devel python3-devel
     container:
@@ -58,7 +58,7 @@ jobs:
 
   deb:
     name: debian packages
-    runs-on: ubuntu-latest
+    runs-on: linux-latest
     steps:
       - name: sfptpd_checkout
         uses: actions/checkout@v4
@@ -73,7 +73,6 @@ jobs:
         run: |
           debuild -i -us -uc -b
           SFPTPD_VERSION=$(scripts/sfptpd_versioning read)
-          SFPTPD_STAGING=sfptpd-${SFPTPD_VERSION}-ubuntu
           mkdir DEB
           cp ../*deb DEB
           printf "SFPTPD_VERSION=$SFPTPD_VERSION" >> "$GITHUB_ENV"
