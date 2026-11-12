@@ -2110,15 +2110,17 @@ void sfptpd_interface_hw_timestamping_disable(struct sfptpd_interface *interface
 int sfptpd_interface_driver_stats_read(struct sfptpd_interface *interface,
 				       uint64_t stats[SFPTPD_DRVSTAT_MAX])
 {
-	int rc;
+	int rc = ENODATA;
 	int i;
 	long long sysfs_stat_value;
 	struct ethtool_stats *estats;
 
 	assert(interface != NULL);
 
+	interface_lock();
+
 	if (interface->drv_stat.methods == 0)
-		return ENODATA;
+		goto finish;
 
 	estats = interface->drv_stat.ethtool;
 
@@ -2131,8 +2133,8 @@ int sfptpd_interface_driver_stats_read(struct sfptpd_interface *interface,
 		rc = sfptpd_interface_ioctl(interface, SIOCETHTOOL, estats);
 		if (rc != 0) {
 			TRACE_L4("interface %s: does not yield us ethtool stats, %s\n",
-				 interface->name, strerror(errno));
-			return errno;
+				 interface->name, strerror(rc));
+			goto finish;
 		}
 	}
 
@@ -2154,11 +2156,16 @@ int sfptpd_interface_driver_stats_read(struct sfptpd_interface *interface,
 				 sfptpd_stats_ethtool_names[i]);
 		}
 
+		rc = 0;
+
 		/* Adjust for virtual resets */
 		stats[i] += interface->drv_stat.zero_adjustment[i];
 	}
 
-	return 0;
+finish:
+	interface_unlock();
+
+	return rc;
 }
 
 static int interface_sysfs_stats_reset(struct sfptpd_interface *interface)
@@ -2197,6 +2204,8 @@ int sfptpd_interface_driver_stats_reset(struct sfptpd_interface *interface)
 	int i;
 
 	assert(interface != NULL);
+
+	interface_lock();
 
 	for (i = 0; i < SFPTPD_DRVSTAT_MAX; i++) {
 		if (!drv_stats[i].counter)
@@ -2241,6 +2250,8 @@ int sfptpd_interface_driver_stats_reset(struct sfptpd_interface *interface)
 			break;
 		}
 	}
+
+	interface_unlock();
 
 	return ret;
 }
