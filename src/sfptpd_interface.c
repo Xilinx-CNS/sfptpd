@@ -1272,17 +1272,13 @@ int sfptpd_interface_initialise(struct sfptpd_config *config,
 
 		rc = interface_init(link, root_link, new, class, sysfs_dir);
 		if (rc != 0) {
+			/* At the time of writing, this is not exercised;
+			 * but keeping the error-handling scaffolding. */
+			ERROR("skipping interface %s, %s\n",
+			      link->if_name, strerror(rc));
 			interface_delete(new, false);
-			if (rc == ENOTSUP || rc == EOPNOTSUPP) {
-				WARNING("skipping over insufficiently capable interface %s\n",
-					link->if_name);
-				interface_free(new);
-				continue;
-			} else {
-				ERROR("failed to create interface instance for %s, %s\n",
-				      link->if_name, strerror(rc));
-				return rc;
-			}
+			interface_free(new);
+			continue;
 		}
 
 		/* Add the interface to the database */
@@ -1523,12 +1519,9 @@ int sfptpd_interface_hotplug_insert(const struct sfptpd_link_table *link_table,
 	struct sfptpd_clock* clock = sfptpd_interface_get_clock(interface);
 	sfptpd_clock_correct_new(clock);
 
-	if (rc == ENOTSUP || rc == EOPNOTSUPP) {
-		INFO("skipped over insufficiently capable interface %s\n", if_name);
-	} else if (rc != 0) {
-		ERROR("failed to create interface instance for %s, %s\n",
+	if (rc != 0)
+		ERROR("hotplug: error initialising interface %s, %s\n",
 		      if_name, strerror(rc));
-	}
 
  finish:
 	interface_unlock();
