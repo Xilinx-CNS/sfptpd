@@ -53,6 +53,7 @@
  ****************************************************************************/
 
 #define SFPTPD_INTERFACE_MAGIC (0xFACED0CE)
+#define SFPTPD_INTERFACE_MAGIC_DEAD (0xDEADD0CE)
 
 #define VPD_TAG_RO (0x90)
 #define VPD_TAG_STR (0x82)
@@ -1138,6 +1139,7 @@ static void interface_free(struct sfptpd_interface *interface)
 	assert(interface->magic == SFPTPD_INTERFACE_MAGIC);
 	assert(interface->deleted);
 
+	interface->magic = SFPTPD_INTERFACE_MAGIC_DEAD;
 	free(interface);
 }
 
