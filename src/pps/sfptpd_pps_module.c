@@ -51,9 +51,10 @@
 
 #define PPS_CLOCK_STEP_THRESHOLD (500000000.0)
 
-/* Accuracy threshold for accepting time of day offsets. Provides
- * a reasonable margin against the 500ms absolute limit of unusability. */
-static const sfptpd_accuracy_t tod_required_accuracy = 330.0e6;
+/* Accuracy threshold for accepting time of day offsets. Go for 2x
+ * Nyquist per convention for timestamp rollup-type arrangements, i.e.
+ * a quarter of the second period which we need to disambiguate safely. */
+static const sfptpd_accuracy_t tod_required_accuracy = 250.0e6;
 
 enum pps_stats_ids {
 	PPS_STATS_ID_OFFSET,
