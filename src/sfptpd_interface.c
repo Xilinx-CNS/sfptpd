@@ -606,7 +606,8 @@ static bool interface_is_ptp_capable(const char *name,
 }
 
 
-static int interface_get_hw_address(struct sfptpd_interface *interface)
+/* Best-effort population of hardware address */
+static void interface_get_hw_address(struct sfptpd_interface *interface)
 {
 	int rc;
 
@@ -659,8 +660,6 @@ static int interface_get_hw_address(struct sfptpd_interface *interface)
 		memcpy(interface->mac_addr.addr, interface->link.addr.addr, interface->link.addr.len);
 		sfptpd_strncpy(interface->mac_string, interface->link.addr.string, sizeof interface->mac_string);
 	}
-
-	return 0;
 }
 
 
@@ -691,7 +690,8 @@ static void interface_get_pci_ids(struct sfptpd_interface *interface)
 }
 
 
-static int interface_get_versions(struct sfptpd_interface *interface)
+/* Best-effort population of version information */
+static void interface_get_versions(struct sfptpd_interface *interface)
 {
 	struct ethtool_drvinfo drv_info;
 	bool have_bus_addr;
@@ -711,6 +711,11 @@ static int interface_get_versions(struct sfptpd_interface *interface)
 		drv_info.cmd = ETHTOOL_GDRVINFO;
 
 		rc = sfptpd_interface_ioctl(interface, SIOCETHTOOL, &drv_info);
+
+		/* OK to ignore failure but reset the data in case we retrieved
+		 * information for another NIC. */
+		if (rc != 0)
+			memset(&drv_info, '\0', sizeof drv_info);
 
 		sfptpd_strncpy(interface->driver_version, drv_info.version,
 			       sizeof(interface->driver_version));
@@ -737,8 +742,6 @@ static int interface_get_versions(struct sfptpd_interface *interface)
 	if (rc != 0)
 		TRACE_L4("interface %s: failed to get driver info via ethtool, %s\n",
 		      interface->name, strerror(rc));
-
-	return rc;
 }
 
 
@@ -1010,7 +1013,6 @@ static int interface_init(const struct sfptpd_link *link,
 			  int sysfs_dir)
 {
 	int ret = 0;
-	int rc;
 	const char *name;
 	char phc_num[16] = "";
 	int if_index;
@@ -1046,15 +1048,13 @@ static int interface_init(const struct sfptpd_link *link,
 	interface->sysfs_device_dir_fd = sysfs_dir;
 
 	/* Get the permanent hardware address of the interface */
-	ret = interface_get_hw_address(interface);
+	interface_get_hw_address(interface);
 
 	/* Get the PCI IDs */
 	interface_get_pci_ids(interface);
 
 	/* Get the driver and firmware versions */
-	rc = interface_get_versions(interface);
-	if (ret == 0)
-		ret = rc;
+	interface_get_versions(interface);
 
 	/* Get the timestamping capabilities of the interface */
 	interface_populate_ts_info(interface);
