@@ -1439,7 +1439,6 @@ int sfptpd_interface_hotplug_insert(const struct sfptpd_link_table *link_table,
 	sfptpd_interface_class_t class;
 	const char *if_name = link->if_name;
 	const int if_index = link->if_index;
-	bool change = false;
 
 	interface_lock();
 
@@ -1500,7 +1499,6 @@ int sfptpd_interface_hotplug_insert(const struct sfptpd_link_table *link_table,
 	} else {
 		INFO("interface: handling detected changes: %s (if_index %d)\n",
 		     if_name, if_index);
-		change = true;
 	}
 
 	int sysfs_dir = interface_open_sysfs_device_dir(root_link);
@@ -1519,14 +1517,6 @@ int sfptpd_interface_hotplug_insert(const struct sfptpd_link_table *link_table,
 	}
 
 	rc = interface_init(link, root_link, interface, class, sysfs_dir);
-	if (rc == ENODEV) {
-		WARNING("interface %s seems to have disappeared, deleting\n",
-			if_name);
-		interface_delete(interface, false);
-		if (change)
-			rc = 0;
-	}
-
 	rescan_interfaces();
 
 	/* Now that we have configured the clock's readonly flag,
