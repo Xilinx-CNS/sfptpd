@@ -1408,8 +1408,6 @@ static int interface_handle_rename(struct sfptpd_interface *interface,
 	INFO("interface: handling detected rename: %s -> %s (if_index %d)\n",
 	     interface->name, if_name, interface->if_index);
 
-	interface_close_sysfs_dirs(interface);
-
 	other = FIND_ANY(INTF_KEY_NAME, if_name);
 	if (other != NULL && other->deleted) {
 		TRACE_L3("interface: aliasing deleted interface %d to %d\n",
@@ -1957,11 +1955,6 @@ int sfptpd_interface_ioctl(struct sfptpd_interface *interface,
 	assert(interface->magic == SFPTPD_INTERFACE_MAGIC);
 	assert(data != NULL);
 
-	/* Set up the ifrequest structure with the interface name */
-	memset(&ifr, 0, sizeof(ifr));
-	sfptpd_strncpy(ifr.ifr_name, interface->name, sizeof ifr.ifr_name);
-	ifr.ifr_data = data;
-
 	/* bug74449: check for hotplug renames before & after ioctl
 	 *
 	 * There is still a small window of opportunity for things to go
@@ -1975,6 +1968,11 @@ int sfptpd_interface_ioctl(struct sfptpd_interface *interface,
 
 	/* This call will update interface->name if it has changed. */
 	(void)interface_check_hotplug_rename(interface);
+
+	/* Set up the ifrequest structure with the interface name */
+	memset(&ifr, 0, sizeof(ifr));
+	sfptpd_strncpy(ifr.ifr_name, interface->name, sizeof ifr.ifr_name);
+	ifr.ifr_data = data;
 
 	if (ioctl(sfptpd_interface_socket, request, &ifr) < 0)
 		rc = errno;
