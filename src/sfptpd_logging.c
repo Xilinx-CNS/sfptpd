@@ -117,6 +117,7 @@ const char *RT_STATS_KEY_NAMES[] = {
 	[STATS_KEY_I_TERM] = "i-term",
 	[STATS_KEY_M_TIME] = "m-time",
 	[STATS_KEY_S_TIME] = "s-time",
+	[STATS_KEY_ACCURACY] = "accuracy",
 	[STATS_KEY_IF] = "*virtual-key*",
 };
 
@@ -1180,6 +1181,11 @@ void sfptpd_log_render_rt_stat_text(struct sfptpd_log_time_cache *log_time_cache
 				sfptpd_log_stats(o, "%s%s: " SFPTPD_FORMAT_FLOAT, comma, RT_STATS_KEY_NAMES[k], v); \
 			comma = ", "; \
 		}
+	#define ENG_STATS_OUT(k, v) \
+		if (entry->stat_present & (1 << k)) { \
+			sfptpd_log_stats(o, "%s%s: %.1e", comma, RT_STATS_KEY_NAMES[k], v); \
+			comma = ", "; \
+		}
 	#define INT_STATS_OUT(k, v) \
 		if (entry->stat_present & (1 << k)) { \
 			sfptpd_log_stats(o, "%s%s: %d", comma, RT_STATS_KEY_NAMES[k], v); \
@@ -1196,6 +1202,7 @@ void sfptpd_log_render_rt_stat_text(struct sfptpd_log_time_cache *log_time_cache
 
 	FLOAT_STATS_OUT(STATS_KEY_OFFSET, entry->offset, alarm_red);
 	FLOAT_STATS_OUT(STATS_KEY_FREQ_ADJ, entry->freq_adj, 0);
+	ENG_STATS_OUT(STATS_KEY_ACCURACY, (double) entry->accuracy);
 	sfptpd_log_stats(o, "%sin-sync: %s", comma, entry->is_in_sync ? "1" : "0");
 	comma = ", ";
 	FLOAT_STATS_OUT(STATS_KEY_OWD, entry->one_way_delay, alarm_red);
@@ -1315,6 +1322,7 @@ ssize_t sfptpd_log_render_rt_stat_json(struct sfptpd_log_time_cache *log_time_ca
 
 	FLOAT_JSON_OUT(STATS_KEY_OFFSET, entry->offset);
 	FLOAT_JSON_OUT(STATS_KEY_FREQ_ADJ, entry->freq_adj);
+	FLOAT_JSON_OUT(STATS_KEY_ACCURACY, (long double) entry->accuracy);
 	FLOAT_JSON_OUT(STATS_KEY_OWD, entry->one_way_delay);
 	EUI64_JSON_OUT(STATS_KEY_PARENT_ID, entry->parent_id);
 	EUI64_JSON_OUT(STATS_KEY_GM_ID, entry->gm_id);

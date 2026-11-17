@@ -1898,10 +1898,14 @@ static void ntp_send_rt_stats_update(crny_module_t *ntp,
 {
 	assert(ntp != NULL);
 
-	if (new_state->state == SYNC_MODULE_STATE_SLAVE) {
-		sfptpd_time_t offset = new_state->peer_info.peers[new_state->selected_peer_idx].tracking_offset;
-
+	if (new_state->state == SYNC_MODULE_STATE_SLAVE ||
+	    new_state->state == SYNC_MODULE_STATE_SETTLING) {
 		bool disciplining = new_state->sys_info.clock_control_enabled;
+		int peer = new_state->selected_peer_idx;
+		sfptpd_time_t offset = NAN;
+
+		if (peer != -1)
+			offset = new_state->peer_info.peers[peer].tracking_offset;
 
 		sfptpd_engine_post_rt_stats(ntp->engine,
 					    log_time,
@@ -1909,8 +1913,12 @@ static void ntp_send_rt_stats_update(crny_module_t *ntp,
 					    "ntp", NULL, sfptpd_clock_get_system_clock(),
 					    disciplining, false,
 					    new_state->synchronized, new_state->alarms,
-					    STATS_KEY_IF, isfinite(offset),
+					    STATS_KEY_IF,
+					    new_state->state == SYNC_MODULE_STATE_SLAVE &&
+					    isfinite(offset),
 					    STATS_KEY_OFFSET, offset,
+					    STATS_KEY_IF, !isnan(new_state->root_dispersion),
+					    STATS_KEY_ACCURACY, new_state->root_dispersion,
 					    STATS_KEY_END);
 	}
 }
