@@ -132,6 +132,8 @@ enum sfptpd_rt_stats_key {     /* Type of following argument */
 	STATS_KEY_S_TIME,      /*  struct timespec           */
 	STATS_KEY_ACCURACY,    /*  sfptpd_accuracy_t         */
 	STATS_KEY_IF,          /* Next stat conditional on bool */
+	STATS_KEY_GROUP,       /* Begin group */
+	STATS_KEY_GROUP_END,   /* End group */
 	STATS_KEY_END
 };
 
