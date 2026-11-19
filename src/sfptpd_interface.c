@@ -2327,7 +2327,9 @@ int sfptpd_interface_hw_timestamping_suspend(struct sfptpd_db_query_result *q,
 		if (rc != 0) {
 			ERROR("interface %s: could not get timestamping config for suspend, %s\n",
 			     intf->name, strerror(rc));
-			q->free(q);
+			/* Zero query to avoid touching this interface
+			 * but don't free because that violates lifecycle */
+			q->num_records = 0;
 			goto fail;
 		}
 	}
