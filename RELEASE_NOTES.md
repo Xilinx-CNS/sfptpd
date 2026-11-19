@@ -151,6 +151,10 @@ Summary of major changes since v3.9.x
 
 For a full list of changes, see the changelog.
 
+When integrating with chronyd, it is recommended to have a maxpoll
+setting of no greater than 6 (64s between polls) to provide sufficient
+data for sfptpd to assess the NTP state.
+
 The following major changes are provided in v3.10.x:
 
 - Offsets are only reported as 0.0ns when that is what has been measured

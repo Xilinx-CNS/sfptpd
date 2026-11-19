@@ -30,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - add chrony clock control enable for when initially disabled. (SWPTP-1614)
   - fix to report the chrony offset actually used in stats. (SWPTP-1616)
   - understand non-NTP chrony peers. (SWPTP-1618)
+  - report chrony accuracy in real time and long term stats. (SWPTP-1718)
 - Add `sfptpdctl block_clock` command for testing. (SWPTP-1623)
 - Add `--cpu` option to affinitise all or some threads. (SWPTP-1626)
 - Retry hybrid mode (unicast delay requests) on change of master. (SWPTP-1653)
