@@ -93,7 +93,8 @@ enum ntp_query_event {
 
 enum ntp_stats_ids {
 	NTP_STATS_ID_OFFSET,
-	NTP_STATS_ID_SYNCHRONIZED
+	NTP_STATS_ID_ACCURACY,
+	NTP_STATS_ID_SYNCHRONIZED,
 };
 
 /* State for debouncing perturbations following a qualitative event,
@@ -293,7 +294,8 @@ typedef struct sfptpd_crny_module {
 static const struct sfptpd_stats_collection_defn ntp_stats_defns[] =
 {
 	{NTP_STATS_ID_OFFSET,       SFPTPD_STATS_TYPE_RANGE, "offset-from-peer", "ns", 0},
-	{NTP_STATS_ID_SYNCHRONIZED, SFPTPD_STATS_TYPE_COUNT, "synchronized"}
+	{NTP_STATS_ID_ACCURACY,     SFPTPD_STATS_TYPE_RANGE, "accuracy", "ns", 0},
+	{NTP_STATS_ID_SYNCHRONIZED, SFPTPD_STATS_TYPE_COUNT, "synchronized"},
 };
 
 static const char *query_state_names[] = {
@@ -769,25 +771,36 @@ void crny_stats_update(crny_module_t *ntp)
 {
 	struct sfptpd_stats_collection *stats;
 	struct sfptpd_ntpclient_peer *peer;
-	assert(ntp != NULL);
+	bool have_peer = ntp->state.selected_peer_idx != -1;
+	struct sfptpd_timespec now;
 
 	stats = &ntp->stats;
+	sfptpd_clock_get_time(sfptpd_clock_get_system_clock(), &now);
 
 	/* The offset is only available if we are in slave mode */
-	if (ntp->state.state == SYNC_MODULE_STATE_SLAVE) {
-		assert(ntp->state.selected_peer_idx != -1);
+	if ((ntp->state.state == SYNC_MODULE_STATE_SLAVE ||
+	     ntp->state.state == SYNC_MODULE_STATE_SETTLING) &&
+	    have_peer) {
 		assert(ntp->state.selected_peer_idx < SFPTPD_NTP_PEERS_MAX);
 		assert(ntp->state.selected_peer_idx < (int) ntp->state.peer_info.num_peers);
 		peer = &ntp->state.peer_info.peers[ntp->state.selected_peer_idx];
-		/* Offset, frequency correction, one-way-delay */
+
+		/* Sync characteristics */
 		sfptpd_stats_collection_update_range(stats, NTP_STATS_ID_OFFSET,
 						     peer->tracking_offset,
-						     ntp->state.offset_timestamp,
+						     now,
+						     ntp->state.state == SYNC_MODULE_STATE_SLAVE &&
+						     isfinite(peer->tracking_offset));
+
+		sfptpd_stats_collection_update_range(stats, NTP_STATS_ID_ACCURACY,
+						     ntp->state.root_dispersion,
+						     now,
+						     isfinite(ntp->state.root_dispersion) &&
 						     isfinite(peer->tracking_offset));
 	} else {
-		struct sfptpd_timespec now;
-		sfptpd_clock_get_time(sfptpd_clock_get_system_clock(), &now);
-		sfptpd_stats_collection_update_range(stats, NTP_STATS_ID_OFFSET, 0.0,
+		sfptpd_stats_collection_update_range(stats, NTP_STATS_ID_OFFSET, NAN,
+						     now, false);
+		sfptpd_stats_collection_update_range(stats, NTP_STATS_ID_ACCURACY, NAN,
 						     now, false);
 	}
 
