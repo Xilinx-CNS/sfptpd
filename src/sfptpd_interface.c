@@ -1927,7 +1927,7 @@ static int interface_check_hotplug_rename(struct sfptpd_interface *interface)
 		return 0;
 	}
 
-	INFO("interface %s: hotplug changed name during ioctl -> %s (%d)\n",
+	INFO("interface %s: name change detected before netlink update handled -> %s (%d)\n",
 	     interface->name, ifr.ifr_name, interface->if_index);
 
 	interface_handle_rename(interface, ifr.ifr_name);
@@ -1948,7 +1948,12 @@ int sfptpd_interface_ioctl(struct sfptpd_interface *interface,
 	assert(interface->magic == SFPTPD_INTERFACE_MAGIC);
 	assert(data != NULL);
 
-	/* bug74449: check for hotplug renames before & after ioctl
+	/* Set up request structure */
+	memset(&ifr, 0, sizeof(ifr));
+	sfptpd_strncpy(ifr.ifr_name, interface->name, sizeof ifr.ifr_name);
+	ifr.ifr_data = data;
+
+	/* SWPTP-792: check for hotplug renames before & after ioctl
 	 *
 	 * There is still a small window of opportunity for things to go
 	 * catastrophically wrong iif :
@@ -1959,23 +1964,33 @@ int sfptpd_interface_ioctl(struct sfptpd_interface *interface,
 	 * The netlink code tries to avoid this, so raise an error if it happens
 	 */
 
-	/* This call will update interface->name if it has changed. */
-	(void)interface_check_hotplug_rename(interface);
-
-	/* Set up the ifrequest structure with the interface name */
-	memset(&ifr, 0, sizeof(ifr));
-	sfptpd_strncpy(ifr.ifr_name, interface->name, sizeof ifr.ifr_name);
-	ifr.ifr_data = data;
+	/* Check for already-renamed (or gone) interface - reducing race window. */
+	rc = interface_check_hotplug_rename(interface);
+	if (rc == EAGAIN)
+		/* Write confirmed interface name into structure. In other
+		 * respects a rename caught before the op is safe and need not
+		 * be propagated up the call chain. */
+		sfptpd_strncpy(ifr.ifr_name, interface->name, sizeof ifr.ifr_name);
+	else if (rc != 0)
+		goto fail;
 
 	if (ioctl(sfptpd_interface_socket, request, &ifr) < 0)
 		rc = errno;
+	else
+		rc = 0;
 
-	if (EAGAIN == interface_check_hotplug_rename(interface)) {
+	/* Check for dangerous possibly-renamed-during-or-before-call window. */
+	int ret = interface_check_hotplug_rename(interface);
+	if (ret == EAGAIN) {
 		ERROR("interface %s (%d): renamed during ioctl %d, things may be in a bad state!\n",
 				interface->name, interface->if_index, request);
-
+		ret = ENODEV;
 	}
 
+	if (rc == 0)
+		rc = ret;
+
+fail:
 	interface_unlock();
 	return rc;
 }
