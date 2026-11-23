@@ -870,6 +870,7 @@ static void set_freerunning(struct ntp_state *state,
 	state->offset_from_master = NAN;
 	state->root_dispersion = INFINITY;
 	state->stratum = 0;
+	state->selected_peer_idx = -1;
 }
 
 static void crny_parse_state(struct ntp_state *state, int rc,
@@ -1942,12 +1943,16 @@ static void ntp_send_clustering_input(crny_module_t *ntp, struct ntp_state *stat
 	assert(ntp != NULL);
 
 	if (ntp->ctrl_flags & SYNC_MODULE_CLUSTERING_DETERMINANT) {
-		sfptpd_time_t offset = state->peer_info.peers[state->selected_peer_idx].tracking_offset;
+		int peer_idx = state->selected_peer_idx;
+		sfptpd_time_t offset = NAN;
+
+		if (state->state == SYNC_MODULE_STATE_SLAVE && peer_idx != -1)
+			offset = state->peer_info.peers[peer_idx].tracking_offset;
 
 		sfptpd_engine_clustering_input(ntp->engine,
 					       SFPTPD_CONFIG_GET_NAME(ntp->config),
 					       sfptpd_clock_get_system_clock(),
-					       state->state == SYNC_MODULE_STATE_SLAVE ? offset : NAN);
+					       offset);
 	}
 }
 
@@ -2339,15 +2344,13 @@ static void ntp_on_write_topology(crny_module_t *ntp, sfptpd_sync_module_msg_t *
 	assert(ntp != NULL);
 	assert(msg != NULL);
 
-	/* This should only be called on selected instances */
-	assert(ntp->ctrl_flags & SYNC_MODULE_SELECTED);
-
-	peer = &ntp->state.peer_info.peers[ntp->state.selected_peer_idx];
-
-	getnameinfo((struct sockaddr *) &peer->remote_address,
-		    peer->remote_address_len,
-		    host, sizeof host,
-		    NULL, 0, NI_NUMERICHOST);
+	if (ntp->state.selected_peer_idx != -1) {
+		peer = &ntp->state.peer_info.peers[ntp->state.selected_peer_idx];
+		getnameinfo((struct sockaddr *) &peer->remote_address,
+			    peer->remote_address_len,
+			    host, sizeof host,
+			    NULL, 0, NI_NUMERICHOST);
+	}
 
 	stream = msg->u.write_topology_req.stream;
 
