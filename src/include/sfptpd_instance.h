@@ -39,6 +39,7 @@
  * @bond_name Name of an eventual bond interface
  * @p_term Current value of PID filter's P term
  * @i_term Current value of PID filter's I term
+ * @accuracy An accuracy estimate of and from the source
  */
 struct sfptpd_sync_instance_rt_stats_entry {
 	struct sfptpd_timespec log_time;
@@ -68,6 +69,7 @@ struct sfptpd_sync_instance_rt_stats_entry {
 	char *bond_name;
 	long double p_term;
 	long double i_term;
+	sfptpd_accuracy_t accuracy;
 };
 
 
@@ -128,6 +130,7 @@ enum sfptpd_rt_stats_key {     /* Type of following argument */
 	STATS_KEY_I_TERM,      /*  long double               */
 	STATS_KEY_M_TIME,      /*  struct timespec           */
 	STATS_KEY_S_TIME,      /*  struct timespec           */
+	STATS_KEY_ACCURACY,    /*  sfptpd_accuracy_t         */
 	STATS_KEY_IF,          /* Next stat conditional on bool */
 	STATS_KEY_END
 };

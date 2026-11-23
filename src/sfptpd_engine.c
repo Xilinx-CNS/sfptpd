@@ -1627,6 +1627,7 @@ static void vsfptpd_engine_pack_rt_stats(
 	msg->stats.is_in_sync = in_sync;
 	msg->stats.alarms = alarms;
 	msg->stats.stat_present = 0;
+	msg->stats.accuracy = NAN;
 
 	while (true) {
 		struct sfptpd_sync_instance_rt_stats_entry dummy, *s;
@@ -1695,6 +1696,9 @@ static void vsfptpd_engine_pack_rt_stats(
 		case STATS_KEY_S_TIME:
 			s->time_slave = va_arg(ap, struct sfptpd_timespec);
 			s->has_s_time = true;
+			break;
+		case STATS_KEY_ACCURACY:
+			s->accuracy = va_arg(ap, double);
 			break;
 		case STATS_KEY_IF:
 			/* Virtual key controlling next stat */
