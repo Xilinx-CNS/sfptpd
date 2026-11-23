@@ -2339,7 +2339,7 @@ static void ntp_on_write_topology(crny_module_t *ntp, sfptpd_sync_module_msg_t *
 	char alarms[256];
 	struct sfptpd_clock *clock;
 	char host[NI_MAXHOST] = "";
-	struct sfptpd_ntpclient_peer *peer;
+	struct sfptpd_ntpclient_peer *peer = NULL;
 
 	assert(ntp != NULL);
 	assert(msg != NULL);
@@ -2380,7 +2380,7 @@ static void ntp_on_write_topology(crny_module_t *ntp, sfptpd_sync_module_msg_t *
 		sfptpd_log_topology_write_field(stream, true, "%s", host);
 		sfptpd_log_topology_write_1to1_connector(stream, false, true,
 							 SFPTPD_FORMAT_TOPOLOGY_FLOAT,
-							 peer->tracking_offset);
+							 peer ? peer->tracking_offset : NAN);
 		break;
 
 	default:
