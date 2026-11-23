@@ -756,8 +756,8 @@ static void ptp_stats_update(sfptpd_ptp_instance_t *instance)
 		}
 
 		if (rc != 0) {
-			WARNING("ptp %s: couldn't read PPS statistics, %s\n",
-				SFPTPD_CONFIG_GET_NAME(instance->config), strerror(rc));
+			TRACE_L4("ptp %s: couldn't read PPS statistics, %s\n",
+				 SFPTPD_CONFIG_GET_NAME(instance->config), strerror(rc));
 		} else {
 			bool qualified = pps_stats.period.last > 0;
 			/* Adjust the offset to take account of the PPS propagation delay */
@@ -1078,8 +1078,8 @@ static void ptp_pps_stats_init(sfptpd_ptp_instance_t *instance)
 
 	/* Reset the statistics using the primary interface for the adapter we
 	 * are using. */
-	primary = sfptpd_clock_get_primary_interface(instance->ptpd_port_private->clock);
-	sfptpd_stats_reset_pps_statistics(primary);
+	if ((primary = sfptpd_clock_get_primary_interface(instance->ptpd_port_private->clock)))
+		sfptpd_stats_reset_pps_statistics(primary);
 }
 
 
@@ -1103,8 +1103,8 @@ static int ptp_log_pps_stats(struct sfptpd_engine *engine,
 	}
 
 	if (rc != 0) {
-		WARNING("ptp %s: couldn't read PPS statistics, %s\n",
-			SFPTPD_CONFIG_GET_NAME(instance->config), strerror(rc));
+		TRACE_L4("ptp %s: couldn't read PPS statistics, %s\n",
+			 SFPTPD_CONFIG_GET_NAME(instance->config), strerror(rc));
 		return rc;
 	}
 
