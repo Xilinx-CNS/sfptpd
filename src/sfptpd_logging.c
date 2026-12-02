@@ -118,7 +118,9 @@ const char *RT_STATS_KEY_NAMES[] = {
 	[STATS_KEY_M_TIME] = "m-time",
 	[STATS_KEY_S_TIME] = "s-time",
 	[STATS_KEY_ACCURACY] = "accuracy",
-	[STATS_KEY_IF] = "*virtual-key*",
+	[STATS_KEY_IF] = "(if)",
+	[STATS_KEY_GROUP] = "(group)",
+	[STATS_KEY_GROUP_END] = "(group-end)",
 };
 
 static_assert(sizeof(RT_STATS_KEY_NAMES)/sizeof(*RT_STATS_KEY_NAMES) == STATS_KEY_END,

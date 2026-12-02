@@ -756,8 +756,8 @@ static void ptp_stats_update(sfptpd_ptp_instance_t *instance)
 		}
 
 		if (rc != 0) {
-			WARNING("ptp %s: couldn't read PPS statistics, %s\n",
-				SFPTPD_CONFIG_GET_NAME(instance->config), strerror(rc));
+			TRACE_L4("ptp %s: couldn't read PPS statistics, %s\n",
+				 SFPTPD_CONFIG_GET_NAME(instance->config), strerror(rc));
 		} else {
 			bool qualified = pps_stats.period.last > 0;
 			/* Adjust the offset to take account of the PPS propagation delay */
@@ -1078,14 +1078,14 @@ static void ptp_pps_stats_init(sfptpd_ptp_instance_t *instance)
 
 	/* Reset the statistics using the primary interface for the adapter we
 	 * are using. */
-	primary = sfptpd_clock_get_primary_interface(instance->ptpd_port_private->clock);
-	sfptpd_stats_reset_pps_statistics(primary);
+	if ((primary = sfptpd_clock_get_primary_interface(instance->ptpd_port_private->clock)))
+		sfptpd_stats_reset_pps_statistics(primary);
 }
 
 
-static void ptp_log_pps_stats(struct sfptpd_engine *engine,
-							  sfptpd_ptp_instance_t *instance,
-							  sfptpd_stats_pps_t *pps_stats_out)
+static int ptp_log_pps_stats(struct sfptpd_engine *engine,
+			     sfptpd_ptp_instance_t *instance,
+			     sfptpd_stats_pps_t *pps_stats_out)
 {
 	int rc;
 	long double value;
@@ -1093,7 +1093,7 @@ static void ptp_log_pps_stats(struct sfptpd_engine *engine,
 
 	/* To log PPS stats we need to be using a PTP capable NIC */
 	if (!sfptpd_interface_supports_pps(instance->ptpd_port_private->physIface))
-		return;
+		return EOPNOTSUPP;
 
 	primary_intf = sfptpd_clock_get_primary_interface(instance->ptpd_port_private->clock);
 	if (primary_intf != NULL) {
@@ -1103,9 +1103,9 @@ static void ptp_log_pps_stats(struct sfptpd_engine *engine,
 	}
 
 	if (rc != 0) {
-		WARNING("ptp %s: couldn't read PPS statistics, %s\n",
-			SFPTPD_CONFIG_GET_NAME(instance->config), strerror(rc));
-		return;
+		TRACE_L4("ptp %s: couldn't read PPS statistics, %s\n",
+			 SFPTPD_CONFIG_GET_NAME(instance->config), strerror(rc));
+		return rc;
 	}
 
 	/* Adjust the stats based on the PPS propagation delay */
@@ -1125,6 +1125,8 @@ static void ptp_log_pps_stats(struct sfptpd_engine *engine,
 	if (value > (long double)INT_MAX) value = (long double)INT_MAX;
 	if (value < (long double)INT_MIN) value = (long double)INT_MIN;
 	pps_stats_out->offset.max = (int)value;
+
+	return 0;
 }
 
 
@@ -2206,59 +2208,41 @@ static void ptp_send_instance_rt_stats_update(struct sfptpd_engine *engine,
 
 	if (instance->ptpd_port_snapshot.port.state == PTPD_SLAVE) {
 		struct sfptpd_timespec *offset_time = &instance->ptpd_port_snapshot.current.last_offset_time;
+		sfptpd_stats_pps_t pps_stats = { 0 };
+		bool have_pps_stats = false;
 		ofm_ns = instance->ptpd_port_snapshot.current.offset_from_master;
 		owd_ns = instance->ptpd_port_snapshot.current.one_way_delay;
 
 		/* If PPS statistics logging is enabled, also output those */
-		if (instance->config->pps_logging) {
-			sfptpd_stats_pps_t pps_stats;
-			ptp_log_pps_stats(engine, instance, &pps_stats);
+		if (instance->config->pps_logging)
+			have_pps_stats = ptp_log_pps_stats(engine, instance, &pps_stats) == 0;
 
-			sfptpd_engine_post_rt_stats(engine, log_time,
-				SFPTPD_CONFIG_GET_NAME(instance->config),
-				"gm", NULL, instance->ptpd_port_private->clock,
-				(instance->ctrl_flags & SYNC_MODULE_SELECTED),
-				instance->blocked_snapshot,
-				instance->synchronized,
-				ptp_get_alarms_snapshot(instance),
-				STATS_KEY_IF, isfinite(ofm_ns),
-				STATS_KEY_OFFSET, ofm_ns,
-				STATS_KEY_FREQ_ADJ, instance->ptpd_port_snapshot.current.frequency_adjustment,
-				STATS_KEY_OWD, owd_ns,
-				STATS_KEY_PARENT_ID, parent_id,
-				STATS_KEY_GM_ID, gm_id,
-				STATS_KEY_ACTIVE_INTF, instance->ptpd_port_private->physIface,
-				STATS_KEY_BOND_NAME, bond_info->bond_mode == SFPTPD_BOND_MODE_NONE ? NULL : bond_info->bond_if,
-				STATS_KEY_PPS_OFFSET, (sfptpd_time_t)pps_stats.offset.last,
-				STATS_KEY_BAD_PERIOD, pps_stats.bad_period_count,
-				STATS_KEY_OVERFLOWS, pps_stats.overflow_count,
-				STATS_KEY_P_TERM, instance->ptpd_port_snapshot.current.servo_p_term,
-				STATS_KEY_I_TERM, instance->ptpd_port_snapshot.current.servo_i_term,
-				STATS_KEY_IF, offset_time->sec != 0,
-				STATS_KEY_S_TIME, *offset_time,
-				STATS_KEY_END);
-		} else {
-			sfptpd_engine_post_rt_stats(engine, log_time,
-				SFPTPD_CONFIG_GET_NAME(instance->config),
-				"gm", NULL, instance->ptpd_port_private->clock,
-				(instance->ctrl_flags & SYNC_MODULE_SELECTED),
-				instance->blocked_snapshot,
-				instance->synchronized,
-				ptp_get_alarms_snapshot(instance),
-				STATS_KEY_IF, isfinite(ofm_ns),
-				STATS_KEY_OFFSET, ofm_ns,
-				STATS_KEY_FREQ_ADJ, instance->ptpd_port_snapshot.current.frequency_adjustment,
-				STATS_KEY_OWD, owd_ns,
-				STATS_KEY_PARENT_ID, parent_id,
-				STATS_KEY_GM_ID, gm_id,
-				STATS_KEY_ACTIVE_INTF, instance->ptpd_port_private->physIface,
-				STATS_KEY_BOND_NAME, bond_info->bond_mode == SFPTPD_BOND_MODE_NONE ? NULL : bond_info->bond_if,
-				STATS_KEY_P_TERM, instance->ptpd_port_snapshot.current.servo_p_term,
-				STATS_KEY_I_TERM, instance->ptpd_port_snapshot.current.servo_i_term,
-				STATS_KEY_IF, offset_time->sec != 0,
-				STATS_KEY_S_TIME, *offset_time,
-				STATS_KEY_END);
-		}
+		sfptpd_engine_post_rt_stats(engine, log_time,
+			SFPTPD_CONFIG_GET_NAME(instance->config),
+			"gm", NULL, instance->ptpd_port_private->clock,
+			(instance->ctrl_flags & SYNC_MODULE_SELECTED),
+			instance->blocked_snapshot,
+			instance->synchronized,
+			ptp_get_alarms_snapshot(instance),
+			STATS_KEY_IF, isfinite(ofm_ns),
+			STATS_KEY_OFFSET, ofm_ns,
+			STATS_KEY_FREQ_ADJ, instance->ptpd_port_snapshot.current.frequency_adjustment,
+			STATS_KEY_OWD, owd_ns,
+			STATS_KEY_PARENT_ID, parent_id,
+			STATS_KEY_GM_ID, gm_id,
+			STATS_KEY_ACTIVE_INTF, instance->ptpd_port_private->physIface,
+			STATS_KEY_BOND_NAME, bond_info->bond_mode == SFPTPD_BOND_MODE_NONE ? NULL : bond_info->bond_if,
+			STATS_KEY_IF, have_pps_stats,
+			STATS_KEY_GROUP,
+			STATS_KEY_PPS_OFFSET, (sfptpd_time_t)pps_stats.offset.last,
+			STATS_KEY_BAD_PERIOD, pps_stats.bad_period_count,
+			STATS_KEY_OVERFLOWS, pps_stats.overflow_count,
+			STATS_KEY_GROUP_END,
+			STATS_KEY_P_TERM, instance->ptpd_port_snapshot.current.servo_p_term,
+			STATS_KEY_I_TERM, instance->ptpd_port_snapshot.current.servo_i_term,
+			STATS_KEY_IF, offset_time->sec != 0,
+			STATS_KEY_S_TIME, *offset_time,
+			STATS_KEY_END);
 	}
 }
 

@@ -1924,7 +1924,6 @@ struct sfptpd_interface *sfptpd_clock_get_primary_interface(const struct sfptpd_
 	assert(clock->magic == SFPTPD_CLOCK_MAGIC);
 	if (clock->type == SFPTPD_CLOCK_TYPE_SYSTEM)
 		return NULL;
-	assert(clock->u.nic.primary_if != NULL);
 	return clock->u.nic.primary_if;
 }
 

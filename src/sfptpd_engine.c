@@ -1614,7 +1614,15 @@ static void vsfptpd_engine_pack_rt_stats(
 	assert(clock_slave != NULL);
 
 	const uint8_t *ptr_eui64;
-	bool omit_next = false;
+
+	/* Stack for condition nesting. Must be at least
+	 * two deep as implicit parent frame. Three is
+	 * needed to support grouping. */
+	#define SK_MAX_STACK 3
+	struct {
+		bool inhibit;
+	} stack[SK_MAX_STACK] = { false }, *frame;
+	int stack_ptr = 1;
 
 	memset(&msg->stats, 0, sizeof(msg->stats));
 	msg->stats.log_time = *log_time;
@@ -1638,9 +1646,22 @@ static void vsfptpd_engine_pack_rt_stats(
 			break;
 		assert(key < STATS_KEY_END);
 
-		/* Skip stat if previous excluded by preceding IF expression */
-		s = (skip = omit_next) ? &dummy : &msg->stats;
-		omit_next = false;
+		/* Skip stat if excluded by condition evaluation prevailing
+		 * at current stack frame. */
+		s = (skip = stack[stack_ptr].inhibit) ? &dummy : &msg->stats;
+
+		switch (key) {
+		case STATS_KEY_GROUP:
+			stack_ptr++;
+			assert(stack_ptr < SK_MAX_STACK);
+			break;
+		case STATS_KEY_GROUP_END:
+			stack_ptr--;
+			assert(stack_ptr > 0);
+			break;
+		}
+		frame = stack + stack_ptr;
+		*frame = frame[-1];
 
 		switch (key) {
 		case STATS_KEY_OFFSET:
@@ -1702,7 +1723,10 @@ static void vsfptpd_engine_pack_rt_stats(
 			break;
 		case STATS_KEY_IF:
 			/* Virtual key controlling next stat */
-			omit_next = !va_arg(ap, int);
+			frame->inhibit |= (bool) !va_arg(ap, int);
+			continue;
+		case STATS_KEY_GROUP:
+		case STATS_KEY_GROUP_END:
 			continue;
 		default:
 			CRITICAL("sfptpd_engine_post_rt_stats: unknown key given (%d)\n", key);

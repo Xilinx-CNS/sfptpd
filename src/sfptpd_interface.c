@@ -53,6 +53,7 @@
  ****************************************************************************/
 
 #define SFPTPD_INTERFACE_MAGIC (0xFACED0CE)
+#define SFPTPD_INTERFACE_MAGIC_DEAD (0xDEADD0CE)
 
 #define VPD_TAG_RO (0x90)
 #define VPD_TAG_STR (0x82)
@@ -605,7 +606,8 @@ static bool interface_is_ptp_capable(const char *name,
 }
 
 
-static int interface_get_hw_address(struct sfptpd_interface *interface)
+/* Best-effort population of hardware address */
+static void interface_get_hw_address(struct sfptpd_interface *interface)
 {
 	int rc;
 
@@ -658,8 +660,6 @@ static int interface_get_hw_address(struct sfptpd_interface *interface)
 		memcpy(interface->mac_addr.addr, interface->link.addr.addr, interface->link.addr.len);
 		sfptpd_strncpy(interface->mac_string, interface->link.addr.string, sizeof interface->mac_string);
 	}
-
-	return 0;
 }
 
 
@@ -690,7 +690,8 @@ static void interface_get_pci_ids(struct sfptpd_interface *interface)
 }
 
 
-static int interface_get_versions(struct sfptpd_interface *interface)
+/* Best-effort population of version information */
+static void interface_get_versions(struct sfptpd_interface *interface)
 {
 	struct ethtool_drvinfo drv_info;
 	bool have_bus_addr;
@@ -710,6 +711,11 @@ static int interface_get_versions(struct sfptpd_interface *interface)
 		drv_info.cmd = ETHTOOL_GDRVINFO;
 
 		rc = sfptpd_interface_ioctl(interface, SIOCETHTOOL, &drv_info);
+
+		/* OK to ignore failure but reset the data in case we retrieved
+		 * information for another NIC. */
+		if (rc != 0)
+			memset(&drv_info, '\0', sizeof drv_info);
 
 		sfptpd_strncpy(interface->driver_version, drv_info.version,
 			       sizeof(interface->driver_version));
@@ -736,8 +742,6 @@ static int interface_get_versions(struct sfptpd_interface *interface)
 	if (rc != 0)
 		TRACE_L4("interface %s: failed to get driver info via ethtool, %s\n",
 		      interface->name, strerror(rc));
-
-	return rc;
 }
 
 
@@ -1009,7 +1013,6 @@ static int interface_init(const struct sfptpd_link *link,
 			  int sysfs_dir)
 {
 	int ret = 0;
-	int rc;
 	const char *name;
 	char phc_num[16] = "";
 	int if_index;
@@ -1045,15 +1048,13 @@ static int interface_init(const struct sfptpd_link *link,
 	interface->sysfs_device_dir_fd = sysfs_dir;
 
 	/* Get the permanent hardware address of the interface */
-	ret = interface_get_hw_address(interface);
+	interface_get_hw_address(interface);
 
 	/* Get the PCI IDs */
 	interface_get_pci_ids(interface);
 
 	/* Get the driver and firmware versions */
-	rc = interface_get_versions(interface);
-	if (ret == 0)
-		ret = rc;
+	interface_get_versions(interface);
 
 	/* Get the timestamping capabilities of the interface */
 	interface_populate_ts_info(interface);
@@ -1138,6 +1139,7 @@ static void interface_free(struct sfptpd_interface *interface)
 	assert(interface->magic == SFPTPD_INTERFACE_MAGIC);
 	assert(interface->deleted);
 
+	interface->magic = SFPTPD_INTERFACE_MAGIC_DEAD;
 	free(interface);
 }
 
@@ -1270,17 +1272,13 @@ int sfptpd_interface_initialise(struct sfptpd_config *config,
 
 		rc = interface_init(link, root_link, new, class, sysfs_dir);
 		if (rc != 0) {
+			/* At the time of writing, this is not exercised;
+			 * but keeping the error-handling scaffolding. */
+			ERROR("skipping interface %s, %s\n",
+			      link->if_name, strerror(rc));
 			interface_delete(new, false);
-			if (rc == ENOTSUP || rc == EOPNOTSUPP) {
-				WARNING("skipping over insufficiently capable interface %s\n",
-					link->if_name);
-				interface_free(new);
-				continue;
-			} else {
-				ERROR("failed to create interface instance for %s, %s\n",
-				      link->if_name, strerror(rc));
-				return rc;
-			}
+			interface_free(new);
+			continue;
 		}
 
 		/* Add the interface to the database */
@@ -1406,8 +1404,6 @@ static int interface_handle_rename(struct sfptpd_interface *interface,
 	INFO("interface: handling detected rename: %s -> %s (if_index %d)\n",
 	     interface->name, if_name, interface->if_index);
 
-	interface_close_sysfs_dirs(interface);
-
 	other = FIND_ANY(INTF_KEY_NAME, if_name);
 	if (other != NULL && other->deleted) {
 		TRACE_L3("interface: aliasing deleted interface %d to %d\n",
@@ -1437,7 +1433,6 @@ int sfptpd_interface_hotplug_insert(const struct sfptpd_link_table *link_table,
 	sfptpd_interface_class_t class;
 	const char *if_name = link->if_name;
 	const int if_index = link->if_index;
-	bool change = false;
 
 	interface_lock();
 
@@ -1498,7 +1493,6 @@ int sfptpd_interface_hotplug_insert(const struct sfptpd_link_table *link_table,
 	} else {
 		INFO("interface: handling detected changes: %s (if_index %d)\n",
 		     if_name, if_index);
-		change = true;
 	}
 
 	int sysfs_dir = interface_open_sysfs_device_dir(root_link);
@@ -1517,14 +1511,6 @@ int sfptpd_interface_hotplug_insert(const struct sfptpd_link_table *link_table,
 	}
 
 	rc = interface_init(link, root_link, interface, class, sysfs_dir);
-	if (rc == ENODEV) {
-		WARNING("interface %s seems to have disappeared, deleting\n",
-			if_name);
-		interface_delete(interface, false);
-		if (change)
-			rc = 0;
-	}
-
 	rescan_interfaces();
 
 	/* Now that we have configured the clock's readonly flag,
@@ -1533,12 +1519,9 @@ int sfptpd_interface_hotplug_insert(const struct sfptpd_link_table *link_table,
 	struct sfptpd_clock* clock = sfptpd_interface_get_clock(interface);
 	sfptpd_clock_correct_new(clock);
 
-	if (rc == ENOTSUP || rc == EOPNOTSUPP) {
-		INFO("skipped over insufficiently capable interface %s\n", if_name);
-	} else if (rc != 0) {
-		ERROR("failed to create interface instance for %s, %s\n",
+	if (rc != 0)
+		ERROR("hotplug: error initialising interface %s, %s\n",
 		      if_name, strerror(rc));
-	}
 
  finish:
 	interface_unlock();
@@ -1944,7 +1927,7 @@ static int interface_check_hotplug_rename(struct sfptpd_interface *interface)
 		return 0;
 	}
 
-	INFO("interface %s: hotplug changed name during ioctl -> %s (%d)\n",
+	INFO("interface %s: name change detected before netlink update handled -> %s (%d)\n",
 	     interface->name, ifr.ifr_name, interface->if_index);
 
 	interface_handle_rename(interface, ifr.ifr_name);
@@ -1965,12 +1948,12 @@ int sfptpd_interface_ioctl(struct sfptpd_interface *interface,
 	assert(interface->magic == SFPTPD_INTERFACE_MAGIC);
 	assert(data != NULL);
 
-	/* Set up the ifrequest structure with the interface name */
+	/* Set up request structure */
 	memset(&ifr, 0, sizeof(ifr));
 	sfptpd_strncpy(ifr.ifr_name, interface->name, sizeof ifr.ifr_name);
 	ifr.ifr_data = data;
 
-	/* bug74449: check for hotplug renames before & after ioctl
+	/* SWPTP-792: check for hotplug renames before & after ioctl
 	 *
 	 * There is still a small window of opportunity for things to go
 	 * catastrophically wrong iif :
@@ -1981,18 +1964,33 @@ int sfptpd_interface_ioctl(struct sfptpd_interface *interface,
 	 * The netlink code tries to avoid this, so raise an error if it happens
 	 */
 
-	/* This call will update interface->name if it has changed. */
-	(void)interface_check_hotplug_rename(interface);
+	/* Check for already-renamed (or gone) interface - reducing race window. */
+	rc = interface_check_hotplug_rename(interface);
+	if (rc == EAGAIN)
+		/* Write confirmed interface name into structure. In other
+		 * respects a rename caught before the op is safe and need not
+		 * be propagated up the call chain. */
+		sfptpd_strncpy(ifr.ifr_name, interface->name, sizeof ifr.ifr_name);
+	else if (rc != 0)
+		goto fail;
 
 	if (ioctl(sfptpd_interface_socket, request, &ifr) < 0)
 		rc = errno;
+	else
+		rc = 0;
 
-	if (EAGAIN == interface_check_hotplug_rename(interface)) {
+	/* Check for dangerous possibly-renamed-during-or-before-call window. */
+	int ret = interface_check_hotplug_rename(interface);
+	if (ret == EAGAIN) {
 		ERROR("interface %s (%d): renamed during ioctl %d, things may be in a bad state!\n",
 				interface->name, interface->if_index, request);
-
+		ret = ENODEV;
 	}
 
+	if (rc == 0)
+		rc = ret;
+
+fail:
 	interface_unlock();
 	return rc;
 }
@@ -2329,7 +2327,9 @@ int sfptpd_interface_hw_timestamping_suspend(struct sfptpd_db_query_result *q,
 		if (rc != 0) {
 			ERROR("interface %s: could not get timestamping config for suspend, %s\n",
 			     intf->name, strerror(rc));
-			q->free(q);
+			/* Zero query to avoid touching this interface
+			 * but don't free because that violates lifecycle */
+			q->num_records = 0;
 			goto fail;
 		}
 	}

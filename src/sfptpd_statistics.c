@@ -257,7 +257,7 @@ int sfptpd_stats_get_pps_statistics(struct sfptpd_interface *interface,
 				    struct sfptpd_stats_pps *pps_stats)
 {
 	int rc;
-	uint64_t stats[SFPTPD_DRVSTAT_MAX];
+	uint64_t stats[SFPTPD_DRVSTAT_MAX] = { 0 };
 
 	if (interface == NULL) {
 		ERROR("stats: pps statistics requested without an interface\n");
