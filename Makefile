@@ -30,7 +30,8 @@ CFLAGS += -MMD -MP -Wall -Werror -Wundef -Wstrict-prototypes \
 	 -Wnested-externs -g -pthread -fPIC -std=gnu99 \
 	 -D_ISOC99_SOURCE -D_BSD_SOURCE -D_DEFAULT_SOURCE -D_GNU_SOURCE \
 	 $(CONDITIONAL_DEFS) \
-	 -fstack-protector-all -Wstack-protector
+	 -fstack-protector-all -Wstack-protector \
+	 -Werror=trampolines
 
 # Build flag to enable extra build-time checks e.g. formatting strings
 #	 -DSFPTPD_BUILDTIME_CHECKS
