@@ -62,7 +62,8 @@ CFLAGS += -MMD -MP \
 	-D_GNU_SOURCE \
 	$(CONDITIONAL_DEFS) \
 	-DINST_PREFIX=$(prefix) \
-	-fstack-protector-all -Wstack-protector
+	-fstack-protector-all -Wstack-protector \
+	-Werror=trampolines
 
 # Build flag to enable extra build-time checks e.g. formatting strings
 #	 -DSFPTPD_BUILDTIME_CHECKS
