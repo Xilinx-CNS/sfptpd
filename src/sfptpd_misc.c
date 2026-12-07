@@ -23,6 +23,7 @@
 #include <linux/taskstats.h>
 #include <execinfo.h>
 
+#include "c_compat.h"
 #include "sfptpd_misc.h"
 #include "sfptpd_logging.h"
 #include "sfptpd_clock.h"
@@ -348,6 +349,7 @@ int sfptpd_ht_add(struct sfptpd_hash_table *table,
 	unsigned int key_length;
 
 	sfptpd_ht_get_lock(table);
+	defer { sfptpd_ht_release_lock(table); }
 
 	ops->get_key(user, &key, &key_length);
 	assert(key != NULL);
@@ -360,17 +362,14 @@ int sfptpd_ht_add(struct sfptpd_hash_table *table,
 	if (new_entry != NULL) {
 		if (update) {
 			ops->copy(new_entry->user, user);
-			sfptpd_ht_release_lock(table);
 			return 0;
 		} else {
-			sfptpd_ht_release_lock(table);
 			return EEXIST;
 		}
 	}
 
 	if (table->num_entries == table->max_num_entries) {
 		TRACE_L3("Maximum number of ptp-nodes reached, discarding new node.");
-		sfptpd_ht_release_lock(table);
 		return ENOSPC;
 	}
 
@@ -378,7 +377,6 @@ int sfptpd_ht_add(struct sfptpd_hash_table *table,
 
 	if (new_entry == NULL) {
 		ERROR("Insufficient memory to allocate hash_table entry");
-		sfptpd_ht_release_lock(table);
 		return ENOMEM;
 	}
 	
@@ -396,8 +394,6 @@ int sfptpd_ht_add(struct sfptpd_hash_table *table,
 		table->entries[hashval] = new_entry;
 	}
 	table->num_entries++;
-
-	sfptpd_ht_release_lock(table);
 	return 0;
 }
 
