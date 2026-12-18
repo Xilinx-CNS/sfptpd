@@ -41,7 +41,7 @@
 /* Support more than one outstanding query because the time series database
  * may keep their connection open while we may also want to perform one-off
  * queries for diagnostic purposes. */
-#define MAX_QUERIES 2
+#define MAX_QUERIES 3
 #define QUERIES_MASK ((((bitfield_t )1) << (MAX_QUERIES)) - 1)
 
 enum openmetrics_type {
@@ -1592,6 +1592,11 @@ static int listen_tcp(struct sfptpd_config_general *general_config)
 		fd = socket(ss->ss_family,
 			    SOCK_STREAM, 0);
 		if (fd == -1)
+			goto fail;
+
+		int reuse = 1;
+		if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR,
+					&reuse, sizeof(reuse)) == -1)
 			goto fail;
 
 		rc = bind(fd, (struct sockaddr *) ss, sizeof *ss);
